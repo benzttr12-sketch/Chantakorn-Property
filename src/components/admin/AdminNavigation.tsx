@@ -1,8 +1,9 @@
 import Link from 'next/link';
-import { Building2, ChevronDown, ChevronRight, Layers, LayoutDashboard, MapPin, MessageSquare, Settings, Sparkles, Star, UserCheck, Users } from 'lucide-react';
+import { BriefcaseBusiness, Building2, ChevronDown, ChevronRight, Layers, LayoutDashboard, MapPin, MessageSquare, Settings, Sparkles, Star, UserCheck, Users, type LucideIcon } from 'lucide-react';
 import type { UserProfile } from '@/lib/types';
 
-const navigationGroups = [
+type NavigationItem = { label: string; href: string; icon: LucideIcon; adminOnly?: boolean };
+const navigationGroups: Array<{ id: string; label: string; items: NavigationItem[] }> = [
   { id: 'daily', label: 'งานประจำ', items: [
     { label: 'ภาพรวมวันนี้', href: '/admin', icon: LayoutDashboard },
     { label: 'จัดการทรัพย์', href: '/admin/properties', icon: Building2 },
@@ -14,9 +15,12 @@ const navigationGroups = [
     { label: 'ผู้ช่วย AI และการตลาด', href: '/admin/automation', icon: Sparkles },
   ] },
   { id: 'team', label: 'ทีมและเว็บไซต์', items: [
+    ...(process.env.NEXT_PUBLIC_STATIC_EXPORT === 'true' ? [] : [
+      { label: 'จัดการผลงาน', href: '/admin/portfolio', icon: BriefcaseBusiness, adminOnly: true },
+    ]),
     { label: 'นายหน้าแนะนำ', href: '/admin/agents', icon: UserCheck },
     { label: 'รีวิวลูกค้า', href: '/admin/reviews', icon: Star },
-    { label: 'สมาชิกและสิทธิ์', href: '/admin/users', icon: Users },
+    { label: 'สมาชิกและสิทธิ์', href: '/admin/users', icon: Users, adminOnly: true },
     { label: 'ตั้งค่าระบบ', href: '/admin/settings', icon: Settings },
   ] },
 ];
@@ -35,7 +39,7 @@ export default function AdminNavigation({ pathname, role, pendingCount, onNaviga
   return (
     <nav className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-5 pb-5 pt-3" aria-label="ส่วนงานหลังบ้าน">
       {navigationGroups.map((group) => {
-        const items = group.items.filter((item) => item.href !== '/admin/users' || role === 'ADMIN');
+        const items = group.items.filter((item) => !item.adminOnly || role === 'ADMIN');
         const activeGroup = items.some((item) => isActivePath(pathname, item.href));
         const links = items.map((item) => {
           const active = isActivePath(pathname, item.href);

@@ -1,6 +1,7 @@
 import { Calculator, ChevronDown, Compass } from 'lucide-react';
 import HeroSection from '@/components/home/HeroSection';
 import FeaturedProperties from '@/components/home/FeaturedProperties';
+import CompletedWork from '@/components/home/CompletedWork';
 import LandValuationCTA from '@/components/home/LandValuationCTA';
 import SmartPropertyMatchmaker from '@/components/home/SmartPropertyMatchmaker';
 import FeaturedAgents from '@/components/home/FeaturedAgents';
@@ -13,6 +14,8 @@ export default function HomePage() {
     <HomeExperience>
       <HeroSection />
       <div data-home-reveal><FeaturedProperties /></div>
+
+      <CompletedWork />
 
       <section
         id="home-calculators"
