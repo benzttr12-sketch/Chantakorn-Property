@@ -114,6 +114,7 @@ export default function Header() {
     { name: 'ที่ดิน', href: '/properties?type=land' },
     { name: 'คอนโด', href: '/properties?type=condo' },
     { name: 'บริการ', href: '/services' },
+    { name: 'ผลงาน', href: '/portfolio' },
   ];
 
   return (

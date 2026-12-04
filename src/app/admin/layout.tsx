@@ -30,7 +30,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const signingOutRef = useRef(false);
   const isStaff = currentUser?.role === 'ADMIN' || currentUser?.role === 'AGENT';
-  const restrictedPage = pathname.startsWith('/admin/users') && currentUser?.role !== 'ADMIN';
+  const adminOnlyPage = ['/admin/users', '/admin/portfolio'].some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`),
+  );
+  const restrictedPage = adminOnlyPage && currentUser?.role !== 'ADMIN';
 
   useEffect(() => {
     let active = true;

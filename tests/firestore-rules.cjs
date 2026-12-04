@@ -12,6 +12,7 @@ const fs = require('node:fs');
       await setDoc(doc(db, 'profiles', 'user'), { role: 'USER' });
       await setDoc(doc(db, 'properties', 'published'), { published: true, internal_notes: 'PRIVATE' });
       await setDoc(doc(db, 'properties', 'draft'), { published: false, internal_notes: 'PRIVATE' });
+      await setDoc(doc(db, 'server_public_portfolio', 'v1'), { revision: 0, items: [] });
     });
     for (const context of [test.unauthenticatedContext(), test.authenticatedContext('user', {email_verified:true}), test.authenticatedContext('admin', {email_verified:false})]) {
       const db = context.firestore();
@@ -31,6 +32,18 @@ const fs = require('node:fs');
       await assertFails(setDoc(doc(db,'property_media',`media-${user}`),{property_id:'changed',data_url:'data:image/jpeg;base64,YQ==',created_at:'2026-10-11'}));
       await assertSucceeds(getDoc(doc(db,'inquiry_media','photo')));
       await assertFails(setDoc(doc(db,'line_followers','spoofed'),{user_id:'attacker'}));
+    }
+
+    const portfolioContexts = [
+      test.unauthenticatedContext(),
+      ...['user', 'agent', 'admin'].map(user => test.authenticatedContext(user, { email_verified: true })),
+    ];
+    for (const context of portfolioContexts) {
+      const db = context.firestore();
+      const portfolio = doc(db, 'server_public_portfolio', 'v1');
+      await assertFails(getDoc(portfolio));
+      await assertFails(getDocs(collection(db, 'server_public_portfolio')));
+      await assertFails(setDoc(portfolio, { revision: 1, items: [] }));
     }
     console.log('Firestore rules: anonymous/ordinary/unverified denied; verified staff workflows passed.');
   } finally { await test.cleanup(); }

@@ -6,6 +6,14 @@ export type PortfolioItem = {
   published: boolean;
 };
 export type PortfolioState = { revision: number; items: PortfolioItem[] };
+export const PORTFOLIO_LIMITS = {
+  items: 50,
+  title: 120,
+  description: 1200,
+  firstDate: '2000-01-01',
+  lastDate: '2100-12-31',
+} as const;
+
 export const INITIAL_PORTFOLIO: PortfolioState = {
   revision: 0,
   items: [{
@@ -20,19 +28,21 @@ export const INITIAL_PORTFOLIO: PortfolioState = {
 export function parsePortfolio(value: unknown): PortfolioState | null {
   if (!value || typeof value !== 'object') return null;
   const { revision, items } = value as Partial<PortfolioState>;
-  if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0 || revision >= Number.MAX_SAFE_INTEGER || !Array.isArray(items) || items.length > 50) return null;
+  if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0 ||
+    !Array.isArray(items) || items.length > PORTFOLIO_LIMITS.items) return null;
   const clean: PortfolioItem[] = [];
   const seen = new Set<string>();
   for (const item of items) {
     if (!item || typeof item !== 'object') return null;
     const { id, title, description, completedOn, published } = item;
     if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(id) || seen.has(id) ||
-      typeof title !== 'string' || !title.trim() || title.length > 120 ||
-      typeof description !== 'string' || !description.trim() || description.length > 1200 ||
+      typeof title !== 'string' || !title.trim() || title.length > PORTFOLIO_LIMITS.title ||
+      typeof description !== 'string' || !description.trim() || description.length > PORTFOLIO_LIMITS.description ||
       typeof completedOn !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(completedOn) ||
       typeof published !== 'boolean') return null;
     const date = new Date(completedOn + 'T00:00:00Z');
-    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== completedOn || completedOn < '2000-01-01' || completedOn > '2100-12-31') return null;
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== completedOn ||
+      completedOn < PORTFOLIO_LIMITS.firstDate || completedOn > PORTFOLIO_LIMITS.lastDate) return null;
     seen.add(id);
     clean.push({ id, title: title.trim(), description: description.trim(), completedOn, published });
   }
