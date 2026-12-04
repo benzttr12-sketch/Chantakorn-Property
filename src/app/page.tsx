@@ -14,6 +14,25 @@ export default function HomePage() {
       <HeroSection />
       <div data-home-reveal><FeaturedProperties /></div>
 
+      <section id="completed-work" aria-labelledby="completed-work-title" className="scroll-mt-36 px-4 py-8 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-7xl">
+          <p className="text-sm font-semibold text-gold-700">Chantakorn Property</p>
+          <h2 id="completed-work-title" className="mt-1 text-2xl font-semibold tracking-tight text-navy-950 sm:text-3xl">ผลงานล่าสุด</h2>
+          <article className="mt-4 overflow-hidden rounded-3xl border border-[#e4ded1] bg-white shadow-sm sm:flex">
+            <div className="flex min-w-0 flex-col justify-center bg-[#eee7d8] p-6 text-navy-950 sm:w-56 sm:shrink-0">
+              <p className="text-sm font-medium">วันที่ปิดงาน</p>
+              <time dateTime="2026-12-03" className="mt-2 block text-2xl font-bold">3 ธันวาคม 2569</time>
+              <p className="mt-3 text-sm font-semibold text-gold-700">ปิดงานเรียบร้อย</p>
+            </div>
+            <div className="min-w-0 flex-1 p-5 sm:p-7">
+              <h3 className="text-xl font-bold text-navy-950 sm:text-2xl">ปิดงานรวดเร็ว ดูแลทุกขั้นตอน</h3>
+              <p className="mt-2 leading-relaxed text-slate-600">อีกหนึ่งผลงานที่ดำเนินการสำเร็จเรียบร้อย พร้อมให้คำปรึกษาด้านอสังหาริมทรัพย์และประสานงานตามความเหมาะสมของแต่ละกรณี</p>
+              <a href="https://lin.ee/NMSe28T3" target="_blank" rel="noreferrer" className="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-navy-950 px-4 py-2 text-sm font-bold text-[#efe3cb] hover:bg-navy-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-600">ติดต่อขอคำปรึกษาทาง LINE</a>
+            </div>
+          </article>
+        </div>
+      </section>
+
       <section
         id="home-calculators"
         aria-labelledby="home-calculators-title"
