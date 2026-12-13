@@ -120,12 +120,12 @@ export default function Header() {
   return (
     <>
       {/* Top Notification / Trust Bar */}
-      <div className="hidden border-b border-[#d6b77b]/20 bg-navy-950 text-xs text-[#efe3cb] md:block">
+      <div className="hidden border-b border-[#d6b77b]/20 bg-[#081b29] text-xs text-[#efe3cb] md:block">
         <div className="mx-auto flex min-h-11 max-w-7xl items-center justify-between gap-5 px-6 lg:min-h-9 lg:px-8">
           <div className="flex min-w-0 items-center gap-4">
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium">
               <ShieldCheck className="size-4 shrink-0 text-[#d6b77b]" aria-hidden="true" />
-              นายหน้าอสังหาริมทรัพย์มืออาชีพ หาดใหญ่ – สงขลา
+              ทีมอสังหาฯ หาดใหญ่ – สงขลา
             </span>
             <span className="hidden whitespace-nowrap border-l border-white/15 pl-4 text-slate-300 xl:inline">บริการซื้อ ขาย เช่า ฝากขาย ให้คำปรึกษาฟรี</span>
           </div>
@@ -168,7 +168,7 @@ export default function Header() {
               <Link
                 id="topbar-profile-link"
                 href={currentUser.role === 'ADMIN' || currentUser.role === 'AGENT' ? '/admin' : '/profile'}
-                className="inline-flex min-h-11 items-center gap-1.5 border-l border-white/15 px-3 text-[11px] text-[#efe3cb] transition-colors hover:text-white lg:min-h-9"
+                className="inline-flex min-h-11 items-center gap-1.5 border-l border-white/15 px-3 text-[11px] text-[#efe3cb] transition-colors hover:text-white lg:hidden"
               >
                 <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
                 <span className="font-bold max-w-[120px] truncate text-white">{currentUser.full_name || 'บัญชีของฉัน'}</span>
@@ -180,7 +180,7 @@ export default function Header() {
               <Link 
                 id="topbar-login-link"
                 href="/login" 
-                className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap border-l border-white/15 px-3 font-medium text-[#efe3cb] transition-colors hover:text-white lg:min-h-9"
+                className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap border-l border-white/15 px-3 font-medium text-[#efe3cb] transition-colors hover:text-white lg:hidden"
               >
                 <LogIn className="size-3.5 text-[#d6b77b]" aria-hidden="true" />
                 <span>เข้าสู่ระบบ</span>
@@ -192,21 +192,21 @@ export default function Header() {
 
       {/* Main Sticky Header */}
       <header
-        className={`sticky top-0 z-[60] w-full border-b border-[#d6b77b]/45 bg-[#fcfaf6] transition-shadow ${
+        className={`sticky top-0 z-[60] w-full border-b border-[#d6b77b]/30 bg-white transition-shadow ${
           isScrolled ? 'shadow-[0_5px_18px_rgba(2,8,18,0.07)]' : ''
         }`}
       >
         <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-x-3 px-4 sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:px-8 xl:grid-cols-[auto_minmax(0,1fr)_auto] xl:gap-x-4">
           {/* Brand Logo */}
           <Link href="/" className="inline-flex min-h-16 min-w-0 items-center gap-2.5 justify-self-start">
-            <div className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#d6b77b] bg-[#efe3cb] text-navy-950">
-              <Building2 className="size-5" aria-hidden="true" />
+            <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#0b2334] text-[#f6d491]">
+              <Building2 className="size-6" aria-hidden="true" />
             </div>
             <div className="flex flex-col">
               <span className="text-sm font-extrabold leading-none tracking-wider text-navy-950 sm:text-base">
                 CHANTAKORN
               </span>
-              <span className="mt-1 text-[10px] font-semibold leading-none tracking-[0.22em] text-[#77591d]">
+              <span className="mt-1 text-[10px] font-semibold leading-none tracking-[0.32em] text-[#805f29]">
                 PROPERTY
               </span>
             </div>
@@ -224,7 +224,7 @@ export default function Header() {
                   aria-current={isActive ? 'page' : undefined}
                   className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-2.5 text-sm font-medium transition-colors ${
                     isActive
-                      ? 'bg-[#efe3cb] text-navy-950'
+                      ? 'bg-[#faf4e8] text-[#75501e]'
                       : 'text-slate-700 hover:bg-[#f4ede0] hover:text-navy-950'
                   }`}
                 >
@@ -281,7 +281,7 @@ export default function Header() {
               <Link
                 id="main-login-btn"
                 href="/login"
-                className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#d6b77b]/65 bg-white px-2.5 text-sm font-medium text-navy-950 transition-colors hover:bg-[#efe3cb]"
+                className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-sm font-medium text-navy-950 transition-colors hover:bg-[#faf4e8]"
               >
                 <LogIn className="size-4 text-[#77591d]" aria-hidden="true" />
                 <span>เข้าสู่ระบบ</span>
@@ -298,7 +298,7 @@ export default function Header() {
 
             <Link
               href="/contact"
-              className="inline-flex min-h-11 items-center whitespace-nowrap rounded-xl bg-navy-950 px-3 text-sm font-semibold text-[#efe3cb] transition-colors hover:bg-navy-800"
+              className="inline-flex min-h-11 items-center whitespace-nowrap rounded-xl bg-[#0b2334] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#163b50]"
             >
               ติดต่อเรา
             </Link>

@@ -88,18 +88,18 @@ export default function FeaturedProperties() {
   const activeLabel = FILTER_TABS.find(tab => tab.id === activeCategory)?.label || 'ทั้งหมด';
 
   return (
-    <section id="home-properties" aria-labelledby="home-properties-title" className="relative scroll-mt-24 py-10 md:py-14">
+    <section id="home-properties" aria-labelledby="home-properties-title" className="relative scroll-mt-24 py-8 md:py-12">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <h2 id="home-properties-title" className="border-l-[3px] border-[#b99b62] pl-4 text-2xl font-semibold tracking-tight text-navy-950 sm:text-3xl">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 id="home-properties-title" className="home-section-title">
             ทรัพย์แนะนำ
           </h2>
-          <Link href="/properties" className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-navy-950 transition-colors hover:border-gold-300 hover:text-gold-700 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-gold-500 focus-visible:ring-offset-4 md:self-auto">
-            ดูทรัพย์ทั้งหมด<ArrowRight aria-hidden="true" className="h-4 w-4 text-gold-600" />
+          <Link href="/properties" className="home-section-link">
+            ดูทรัพย์ทั้งหมด<ArrowRight aria-hidden="true" className="size-4" />
           </Link>
         </div>
 
-        <div id="home-categories" role="group" aria-label="เลือกประเภททรัพย์" className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0">
+        <div id="home-categories" role="group" aria-label="เลือกประเภททรัพย์" className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pt-1 pb-3 sm:mx-0 sm:px-1">
           {FILTER_TABS.map(tab => {
             const Icon = tab.icon;
             const isActive = activeCategory === tab.id;
@@ -151,7 +151,7 @@ export default function FeaturedProperties() {
               )}
             </div>
           ) : (
-            <div key={activeCategory} className="home-results-enter grid gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:gap-8">
+            <div key={activeCategory} className="home-results-enter grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
               {displayedProperties.map(property => <FeaturedCard key={property.id} property={property} />)}
             </div>
           )}

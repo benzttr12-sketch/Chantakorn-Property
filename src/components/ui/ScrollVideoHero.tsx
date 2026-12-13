@@ -12,15 +12,13 @@ export default function ScrollVideoHero({
   poster: ReactNode;
   videoSrc: string;
 }) {
-  const trackRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
-    const track = trackRef.current;
     const stage = stageRef.current;
     const video = videoRef.current;
-    if (!track || !stage || !video || !video.canPlayType('video/mp4')) return;
+    if (!stage || !video || !video.canPlayType('video/mp4')) return;
 
     const motion = window.matchMedia('(prefers-reduced-motion: no-preference) and (min-height: 600px)');
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
@@ -28,12 +26,12 @@ export default function ScrollVideoHero({
 
     function update() {
       frame = 0;
-      if (!track || !stage || !video || !track.dataset.scrub || !Number.isFinite(video.duration)) return;
+      if (!stage || !video || !stage.dataset.scrub || !Number.isFinite(video.duration)) return;
 
-      const distance = track.offsetHeight - stage.offsetHeight;
-      if (distance <= 0) return;
-      const inset = parseFloat(window.getComputedStyle(stage).top);
-      const progress = Math.min(1, Math.max(0, (inset - track.getBoundingClientRect().top) / distance));
+      // Seek as the photo scrolls away, without a spacer pushing the search form down.
+      const height = stage.offsetHeight;
+      if (!height) return;
+      const progress = Math.min(1, Math.max(0, window.scrollY / (height * 0.8)));
       stage.style.setProperty('--hero-progress', String(progress));
 
       const time = progress * Math.max(0, video.duration - 1 / 24);
@@ -47,16 +45,16 @@ export default function ScrollVideoHero({
     function reset() {
       window.cancelAnimationFrame(frame);
       frame = 0;
-      track?.removeAttribute('data-scrub');
+      stage?.removeAttribute('data-scrub');
       stage?.style.removeProperty('--hero-progress');
       video?.removeAttribute('data-visible');
     }
 
     function syncPreference() {
-      if (!track || !video) return;
+      if (!stage || !video) return;
 
       if (motion.matches && !connection?.saveData) {
-        track.dataset.scrub = 'true';
+        stage.dataset.scrub = 'true';
         video.src = videoSrc;
         scheduleUpdate();
       } else {
@@ -67,7 +65,7 @@ export default function ScrollVideoHero({
     }
 
     function showFrame() {
-      if (track?.dataset.scrub && video) video.dataset.visible = 'true';
+      if (stage?.dataset.scrub && video) video.dataset.visible = 'true';
       scheduleUpdate();
     }
 
@@ -95,15 +93,13 @@ export default function ScrollVideoHero({
   }, [videoSrc]);
 
   return (
-    <div ref={trackRef} className={styles.track}>
-      <div ref={stageRef} className={styles.stage}>
-        <div aria-hidden="true" className={styles.media}>
-          {poster}
-          <video ref={videoRef} className={styles.video} muted playsInline preload="metadata" tabIndex={-1} />
-        </div>
-        {children}
-        <div aria-hidden="true" className={styles.progress}><span /></div>
+    <div ref={stageRef} className={styles.stage}>
+      <div aria-hidden="true" className={styles.media}>
+        {poster}
+        <video ref={videoRef} className={styles.video} muted playsInline preload="metadata" tabIndex={-1} />
       </div>
+      {children}
+      <div aria-hidden="true" className={styles.progress}><span /></div>
     </div>
   );
 }

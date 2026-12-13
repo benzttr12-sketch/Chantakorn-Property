@@ -3,8 +3,8 @@ import { ArrowRight, MessageCircle } from 'lucide-react';
 
 export default function ContactCTA() {
   return (
-    <section id="booking-section" aria-labelledby="home-contact-title" className="scroll-mt-36 border-t border-[#e0d5c2] bg-[#eee7d8] px-4 py-7 sm:px-6 lg:px-8">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
+    <section id="booking-section" aria-labelledby="home-contact-title" className="scroll-mt-36 border-t border-[#e0d5c2] bg-[#eee7d8] py-7">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <div>
           <h2 id="home-contact-title" className="text-xl font-bold text-navy-950">สนใจทรัพย์หรือต้องการนัดชม?</h2>
           <p className="mt-1 text-sm text-slate-600">คุยกับทีมงาน Chantakorn Property ได้โดยตรง</p>

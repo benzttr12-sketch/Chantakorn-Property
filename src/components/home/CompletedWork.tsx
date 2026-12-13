@@ -44,11 +44,18 @@ export default function CompletedWork({ fullPage = false }: { fullPage?: boolean
   const empty = portfolio.status === 'ready' && !items.length;
 
   return (
-    <section id="completed-work" aria-labelledby="completed-work-title" className={`scroll-mt-36 px-4 sm:px-6 lg:px-8 ${fullPage ? 'py-10 sm:py-14' : 'py-8'}`}>
-      <div className="mx-auto max-w-7xl">
-        <Heading id="completed-work-title" className={`mb-5 font-bold tracking-tight text-navy-950 ${fullPage ? 'text-3xl sm:text-4xl' : 'text-2xl sm:text-3xl'}`}>
-          {fullPage ? 'ผลงาน' : 'ผลงานล่าสุด'}
-        </Heading>
+    <section id="completed-work" aria-labelledby="completed-work-title" className={`scroll-mt-36 ${fullPage ? 'py-10 sm:py-14' : 'border-y border-[#eae5da] bg-[#fffcf6] py-8 sm:py-10'}`}>
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <Heading id="completed-work-title" className={fullPage ? 'text-3xl font-bold tracking-tight text-navy-950 sm:text-4xl' : 'home-section-title'}>
+            {fullPage ? 'ผลงาน' : 'ผลงานล่าสุด'}
+          </Heading>
+          {!fullPage && (
+            <Link href="/portfolio" className="home-section-link">
+              ดูผลงานทั้งหมด <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          )}
+        </div>
 
         {(portfolio.status !== 'ready' || empty) && (
           <div className="rounded-2xl border border-[#e4ded1] bg-white p-5 text-sm text-slate-700">
@@ -73,15 +80,15 @@ export default function CompletedWork({ fullPage = false }: { fullPage?: boolean
         )}
 
         {visibleItems.length > 0 && (
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className={`grid gap-4 ${visibleItems.length > 1 ? 'lg:grid-cols-2' : ''}`}>
             {visibleItems.map(item => (
               <article key={item.id} className="flex min-w-0 flex-col overflow-hidden rounded-3xl border border-[#e4ded1] bg-white shadow-sm sm:flex-row">
-                <div className="flex flex-col justify-center gap-2 bg-navy-950 p-5 text-[#efe3cb] sm:w-44 sm:shrink-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0b2334] px-5 py-4 text-[#ffe1a3] sm:w-48 sm:shrink-0 sm:flex-col sm:items-start sm:justify-center sm:p-6">
                   <p className="flex items-center gap-2 text-xs font-semibold">
                     <CheckCircle2 size={17} aria-hidden="true" className="shrink-0 text-gold-300" />
                     ปิดงานเรียบร้อย
                   </p>
-                  <time dateTime={item.completedOn} className="text-lg font-bold">{portfolioDate(item.completedOn)}</time>
+                  <time dateTime={item.completedOn} className="text-sm font-semibold text-white sm:text-lg">{portfolioDate(item.completedOn)}</time>
                 </div>
                 <div className="min-w-0 flex-1 p-5 sm:p-6">
                   <CardHeading className="text-xl font-bold text-navy-950 [overflow-wrap:anywhere]">{item.title}</CardHeading>
@@ -101,11 +108,6 @@ export default function CompletedWork({ fullPage = false }: { fullPage?: boolean
           >
             <MessageCircle size={18} aria-hidden="true" className="shrink-0" /> ติดต่อขอคำปรึกษาทาง LINE
           </a>
-          {!fullPage && (
-            <Link href="/portfolio" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#d6b77b] bg-white px-4 py-2 text-sm font-bold text-navy-950 hover:bg-gold-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-600">
-              ดูผลงานทั้งหมด <ArrowRight size={17} aria-hidden="true" />
-            </Link>
-          )}
         </div>
       </div>
     </section>

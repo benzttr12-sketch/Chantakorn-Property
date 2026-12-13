@@ -1,12 +1,27 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { MessageCircle } from 'lucide-react';
 import { getCompareIds } from '@/lib/store/compare-store';
+import { DEFAULT_OFFICIAL_LINE_URL } from '@/lib/utils';
 
 export default function FloatingLineButton() {
-  const lineUrl = 'https://lin.ee/NMSe28T3';
+  const isHome = usePathname() === '/';
+  const [showingHero, setShowingHero] = useState(isHome);
   const [hasComparison, setHasComparison] = useState(false);
+
+  useEffect(() => {
+    if (!isHome) return;
+    const hero = document.querySelector('.home-hero');
+    if (!hero || typeof IntersectionObserver === 'undefined') {
+      setShowingHero(false);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => setShowingHero(entry.isIntersecting));
+    observer.observe(hero);
+    return () => observer.disconnect();
+  }, [isHome]);
 
   useEffect(() => {
     const updateComparison = () => setHasComparison(getCompareIds().length > 0);
@@ -19,10 +34,13 @@ export default function FloatingLineButton() {
     };
   }, []);
 
+  // The homepage keeps LINE in the mobile navigation and above the desktop hero.
+  if (isHome && (showingHero || hasComparison)) return null;
+
   return (
-    <aside aria-label="ช่องทางติดต่อ LINE" data-compare-active={hasComparison} className="mobile-line-dock fixed right-5 z-40">
+    <aside aria-label="ช่องทางติดต่อ LINE" data-compare-active={hasComparison} className={`mobile-line-dock fixed right-5 z-40 ${isHome ? 'hidden md:block' : ''}`}>
       <a
-        href={lineUrl}
+        href={DEFAULT_OFFICIAL_LINE_URL}
         target="_blank"
         rel="noopener noreferrer"
         className="group flex items-center bg-[#06C755] hover:bg-[#05b34c] text-white shadow-float hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-1 rounded-full h-12 w-12 justify-center md:h-auto md:w-auto md:px-4 md:py-3 md:space-x-2.5 md:justify-start"
