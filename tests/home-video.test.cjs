@@ -18,16 +18,29 @@ function mount({ motion = true, saveData = false } = {}) {
   };
   const video = Object.assign(new EventTarget(), {
     canPlayType: () => 'probably', duration: 5, currentTime: 0, dataset: {}, load() {},
+    paused: true,
+    getAttribute(key) { return this[key]; },
+    pause() { this.paused = true; },
+    play() { this.paused = false; this.dispatchEvent(new Event('playing')); return Promise.resolve(); },
     removeAttribute(key) {
       if (key === 'src') delete this.src;
       if (key === 'data-visible') delete this.dataset.visible;
     },
   });
   let frame, effect;
-  const refs = [stage, video];
+  const refs = [stage, video], state = [];
+  let button, end, cursor, ref;
   const React = {
-    createElement() {},
-    useRef: () => ({ current: refs.shift() }),
+    createElement(type, props) {
+      if (type === 'button') button = props;
+      if (props?.onAnimationEnd) end = props.onAnimationEnd;
+    },
+    useRef: () => ({ current: refs[ref++] }),
+    useState(initial) {
+      const index = cursor++;
+      state[index] ??= initial;
+      return [state[index], value => { state[index] = typeof value === 'function' ? value(state[index]) : value; }];
+    },
     useEffect: callback => { effect = callback; },
   };
   const window = Object.assign(new EventTarget(), {
@@ -40,7 +53,12 @@ function mount({ motion = true, saveData = false } = {}) {
     exports, React, window, navigator: { connection: { saveData } },
     require: name => name === 'react' ? React : { default: {} },
   });
-  exports.default({ videoSrc: '/site/videos/hero.mp4' });
+  function render() {
+    cursor = ref = 0;
+    exports.default({ videoSrc: '/site/videos/hero.mp4' });
+    return button;
+  }
+  render();
   const cleanup = effect();
   function scroll(y) {
     window.scrollY = y;
@@ -49,7 +67,7 @@ function mount({ motion = true, saveData = false } = {}) {
     frame = undefined;
     update?.();
   }
-  return { media, video, scroll, cleanup };
+  return { media, video, scroll, cleanup, render, finish: () => end({ target: stage, currentTarget: stage }) };
 }
 
 test('homepage video follows scrolling in both directions and stops on reduced motion', () => {
@@ -69,6 +87,37 @@ test('homepage video follows scrolling in both directions and stops on reduced m
   assert.equal(video.currentTime, 0);
   assert.equal(video.src, undefined);
   assert.equal(video.dataset.visible, undefined);
+  cleanup();
+});
+
+test('explicit playback works in reduced motion, pauses, resumes and replays from the start', () => {
+  const { video, scroll, cleanup, render, finish } = mount({ motion: false });
+  render().onClick();
+  assert.equal(video.src, '/site/videos/hero.mp4');
+  assert.equal(video.dataset.visible, 'true');
+  assert.equal(video.paused, false);
+  video.currentTime = 1.2;
+  render().onClick();
+  assert.equal(video.paused, true);
+  scroll(200);
+  render().onClick();
+  assert.equal(video.currentTime, 1.2);
+  assert.equal(video.paused, false);
+  render();
+  finish();
+  assert.equal(video.paused, true);
+  render().onClick();
+  assert.equal(video.currentTime, 0);
+  cleanup();
+});
+
+test('manual playback wins over pending seeks from the scroll video', () => {
+  const { video, scroll, render, cleanup } = mount();
+  scroll(200);
+  render().onClick();
+  video.dispatchEvent(new Event('seeked'));
+  scroll(300);
+  assert.equal(video.currentTime, 0);
   cleanup();
 });
 

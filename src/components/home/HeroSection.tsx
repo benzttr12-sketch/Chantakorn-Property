@@ -31,7 +31,7 @@ export default function HeroSection() {
           </p>
           <h1 id="home-hero-title" className="hero-reveal hero-reveal-heading text-[clamp(2.25rem,10vw,3.25rem)] font-semibold leading-[1.22] tracking-tight text-white sm:text-[clamp(3rem,5.25vw,4.75rem)]">
             บ้านที่ใช่<br />
-            <span className="text-[#ffe1a3]">ในทำเลที่คุณรัก</span>
+            <span className="hero-reveal hero-reveal-accent inline-block text-[#ffe1a3]">ในทำเลที่คุณรัก</span>
           </h1>
           <p className="hero-reveal hero-reveal-description mt-3 text-balance text-sm leading-relaxed text-white/95 sm:mt-4 sm:max-w-lg sm:text-base lg:text-lg">
             ซื้อ ขาย เช่า บ้าน ที่ดิน และคอนโด <span className="inline-block">กับทีมงานในพื้นที่</span>
@@ -47,7 +47,7 @@ export default function HeroSection() {
         </div>
       </ScrollVideoHero>
 
-      <section id="home-search" tabIndex={-1} aria-labelledby="home-search-title" className="relative mx-auto -mt-9 max-w-7xl scroll-mt-8 rounded-3xl px-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#a17b3a] sm:-mt-16 sm:px-6 lg:px-8">
+      <section id="home-search" tabIndex={-1} aria-labelledby="home-search-title" className="hero-reveal hero-reveal-search relative mx-auto -mt-9 max-w-7xl scroll-mt-8 rounded-3xl px-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#a17b3a] sm:-mt-16 sm:px-6 lg:px-8">
         <FloatingSearchBox />
       </section>
     </section>
