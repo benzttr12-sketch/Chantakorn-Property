@@ -14,7 +14,8 @@ export default function HomeExperience({ children }: { children: ReactNode }) {
         observer.unobserve(entry.target);
       });
     }, { threshold: 0, rootMargin: '0px 0px -48px 0px' });
-    root.current.querySelectorAll('[data-home-reveal]').forEach(section => observer.observe(section));
+    root.current.querySelectorAll('[data-home-reveal], #completed-work, #home-calculators, #home-agents, #booking-section')
+      .forEach(section => observer.observe(section));
     return () => observer.disconnect();
   }, []);
 

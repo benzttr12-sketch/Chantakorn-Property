@@ -1,17 +1,11 @@
-.track {
-  --hero-sticky-top: calc(4rem + 1px);
-}
-
 .stage {
-  --hero-progress: 0;
   position: relative;
   isolation: isolate;
   display: grid;
-  align-items: end;
-  min-height: clamp(28rem, 68svh, 43rem);
-  overflow: hidden;
-  border-radius: clamp(1.25rem, 3vw, 2rem);
-  background: #13271e;
+  align-items: center;
+  min-height: clamp(28rem, 56svh, 38rem);
+  overflow: clip;
+  background: #0b2029;
 }
 
 .media {
@@ -19,14 +13,17 @@
   z-index: -1;
   inset: 0;
   pointer-events: none;
+  overflow: clip;
+  container-type: size;
 }
 
 .media::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgb(11 22 17 / 86%), rgb(11 22 17 / 53%) 48%, transparent 89%),
-    linear-gradient(0deg, rgb(6 17 12 / 72%), transparent 65%);
+  z-index: 1;
+  background: linear-gradient(90deg, rgb(5 19 29 / 88%), rgb(5 19 29 / 66%) 32%, rgb(5 19 29 / 10%) 68%, transparent),
+    linear-gradient(0deg, rgb(4 17 24 / 56%), transparent 45%);
 }
 
 .video {
@@ -35,52 +32,106 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 59% center;
+  object-position: 68% center;
   opacity: 0;
 }
 
-.progress {
+.video[data-visible='true'] { opacity: 1; }
+
+/* Crop the traced façade exactly as object-fit: cover at 68% 50%. */
+.blueprint {
   position: absolute;
-  inset: auto 0 0;
-  height: 3px;
-  display: none;
-  background: rgb(255 255 255 / 20%);
+  inset: 0;
+  opacity: 0;
+  background: rgb(3 22 34 / 34%);
 }
 
-.progress span {
-  display: block;
-  height: 100%;
-  background-color: #e4c990;
-  transform: scaleX(var(--hero-progress));
-  transform-origin: left center;
+.drawing {
+  position: absolute;
+  width: max(100cqw, 177.778cqh);
+  height: auto;
+  left: 68%;
+  top: 50%;
+  transform: translate(-68%, -50%);
+  filter: drop-shadow(0 0 4px rgb(245 203 126 / 55%));
+  mask-image: linear-gradient(to right, transparent 18%, #000 47%);
+}
+
+@keyframes revealHouse {
+  0%, 100% { opacity: 0; }
+  14%, 58% { opacity: 1; }
+  90% { opacity: 0; }
+}
+
+@keyframes trace {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes markCorners {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* A manual replay also works with the system's reduced-motion setting. */
+.blueprint { animation: revealHouse 3.5s ease both; }
+.drawing [pathLength] { stroke-dasharray: 1; animation: trace 1.45s cubic-bezier(.25,.6,.35,1) both; }
+.drawing g:nth-child(2) path { animation-delay: .42s; }
+.drawing circle { animation: markCorners .45s ease .8s both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stage[data-playback='auto'] :is(.blueprint, .drawing [pathLength], .drawing circle) {
+    animation: none;
+  }
+}
+
+.stage[data-playback='paused'] :is(.blueprint, .drawing path[pathLength], .drawing circle) {
+  animation-play-state: paused;
+}
+
+.play {
+  position: absolute;
+  right: max(2rem, (100% - 76rem) / 2);
+  bottom: 7rem;
+  display: inline-flex;
+  gap: .55rem;
+  min-height: 2.875rem;
+  min-width: 2.875rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgb(255 238 193 / 58%);
+  border-radius: 100px;
+  padding: .5rem 1rem;
+  background: rgb(4 21 30 / 78%);
+  color: white;
+  font-size: .8125rem;
+  font-weight: 500;
+  backdrop-filter: blur(8px);
+}
+.play svg { color: #ffe1a3; }
+.play:hover { background: #0b2334; }
+.stage .play:focus-visible { outline: 3px solid #ffe1a3; outline-offset: 4px; }
+
+@media (max-width: 767px) {
+  .play { top: 1rem; right: 1rem; bottom: auto; padding: .5rem; }
+  .play span { display: none; }
 }
 
 @media (max-width: 639px) {
+  .stage {
+    align-items: end;
+    min-height: clamp(21rem, 47svh, 27rem);
+  }
+
   .media::after {
-    background: linear-gradient(0deg, rgb(6 17 12 / 94%), rgb(6 17 12 / 63%) 57%, rgb(6 17 12 / 12%) 100%);
+    background: linear-gradient(0deg, rgb(3 16 25 / 96%), rgb(3 16 25 / 55%) 56%, transparent 95%),
+      linear-gradient(90deg, rgb(3 16 25 / 48%), transparent 85%);
   }
+
+  .drawing { mask-image: linear-gradient(to bottom, #000 36%, transparent 62%); }
 }
 
-@media (min-width: 1024px) and (max-width: 1279px) {
-  .track { --hero-sticky-top: calc(7.25rem + 2px); }
-}
-
-@media (prefers-reduced-motion: no-preference) and (min-height: 600px) {
-  .track[data-scrub='true']::after {
-    content: '';
-    display: block;
-    height: clamp(11rem, 52svh, 28rem);
-  }
-
-  .track[data-scrub='true'] .stage {
-    position: sticky;
-    top: var(--hero-sticky-top);
-  }
-
-  .video[data-visible='true'] {
-    opacity: 1;
-    transition: opacity 220ms ease-out;
-  }
-
-  .track[data-scrub='true'] .progress { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .video[data-visible='true'] { transition: opacity 220ms ease-out; }
+  .play { transition: background-color .2s ease, border-color .2s ease; }
 }
