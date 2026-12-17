@@ -14,6 +14,7 @@ import { submitFirebaseInquiry } from '@/lib/inquiry-submit';
 import { 
   collection, 
   getDocs, 
+  getDocFromServer,
   doc, 
   setDoc, 
   deleteField,
@@ -481,6 +482,16 @@ export async function submitInquiry(inquiry: Omit<Inquiry, 'id' | 'created_at'>)
 
 export function getLocalInquiries(): Inquiry[] {
   return readArray(STORAGE_KEY_INQUIRIES, [], isInquiry);
+}
+
+export async function fetchInquiryById(id: string): Promise<Inquiry | null> {
+  requireStaffBackend();
+  if (!id || id.includes('/')) return null;
+  if (dataBackend === 'firebase' && db) {
+    const snapshot = await getDocFromServer(doc(db, 'inquiries', id));
+    return snapshot.exists() ? { ...snapshot.data(), id: snapshot.id } as Inquiry : null;
+  }
+  return getLocalInquiries().find(inquiry => inquiry.id === id) || null;
 }
 
 export async function fetchInquiries(): Promise<Inquiry[]> {

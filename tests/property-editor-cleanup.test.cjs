@@ -30,7 +30,7 @@ function button(tree, label) {
   assert.ok(result, `Expected button: ${label}`);
   return result;
 }
-async function editor(existing, backend = 'firebase', catalogAgents = [{ id: staff.id, name: staff.full_name, title: 'นายหน้า', phone: '', line_id: '', email: '', photo_url: '', bio: '', is_public: true }], propertyResponse) {
+async function editor(existing, backend = 'firebase', catalogAgents = [{ id: staff.id, name: staff.full_name, title: 'นายหน้า', phone: '', line_id: '', email: '', photo_url: '', bio: '', is_public: true }], propertyResponse, inquirySource) {
   const saved = [], hydrated = [], hooks = [], effectQueue = [], elements = new Map();
   let profileReads = 0;
   let cursor = 0;
@@ -52,16 +52,22 @@ async function editor(existing, backend = 'firebase', catalogAgents = [{ id: sta
   };
   const mocks = {
     react,
-    'next/navigation': { useRouter: () => router, useSearchParams: () => new URLSearchParams(existing ? `id=${existing.id}` : '') },
+    'next/navigation': { useRouter: () => router, useSearchParams: () => new URLSearchParams(existing ? `id=${existing.id}` : inquirySource ? 'inquiryId=lead&photos=1,2' : '') },
     'next/link': 'Link', 'next/image': 'Image',
     'lucide-react': new Proxy({}, { get: (_target, key) => key }),
     '@/lib/store/properties-store': {
+      fetchInquiryById: async id => id === 'lead' ? inquirySource : null,
       fetchUsers: async () => { profileReads++; return [{ ...staff }]; }, fetchAdminPropertyById: async () => propertyResponse === undefined ? existing ?? null : propertyResponse,
       createProperty: async property => { saved.push(property); return { ...property, id: 'created' }; },
       updateProperty: async (_id, property) => { saved.push(property); },
     },
     '@/lib/store/agents-store': { getAgents: () => [] },
     '@/lib/staff-api': { fetchStaffApi: async () => Response.json({}) },
+    '@/lib/inquiry-listing': load('lib/inquiry-listing.ts'),
+    '@/lib/inquiry-media': require('./load-ts.cjs')({
+      '@/lib/firebase/client': { db: null },
+      'firebase/firestore': {},
+    })('lib/inquiry-media.ts'),
     '@/lib/property-media': { loadStaffPropertyPhotos: async property => { hydrated.push(property); return property; } },
     '@/lib/cloudflare-properties': { useCloudflarePropertyBackend: backend === 'cloudflare', cloudflareCatalogAgents: async () => {
       if (catalogAgents instanceof Error) throw catalogAgents;
@@ -89,7 +95,7 @@ async function editor(existing, backend = 'firebase', catalogAgents = [{ id: sta
     document: { getElementById: id => elements.get(id) || null },
     require(name) { if (Object.hasOwn(mocks, name)) return mocks[name]; throw new Error(name); },
   });
-  const editorType = module.exports.default().children[0].type;
+  const editorType = module.exports.default().children[0].type().type;
   function render() { cursor = 0; return editorType(); }
   async function settle() {
     for (let i = 0; i < 3; i++) {
@@ -280,4 +286,39 @@ test('D1 editor preserves a hidden registered assignment and explains that its c
   assert.ok(nodes(ui.render()).some(node => node.props.hidden === true && text(node).includes('ข้อมูลติดต่อที่จะแสดงบนประกาศ')));
   await nodes(ui.render()).find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
   assert.equal(ui.saved[0].agent_id, hidden.id);
+});
+
+test('inquiry imports only selected photos into a new private draft and needs real coordinates', async () => {
+  const photos = ['data:image/png;base64,QQ==', 'data:image/jpeg;base64,Qg==', 'data:image/webp;base64,Qw=='];
+  const inquiry = {
+    id: 'lead', inquiry_type: 'consignment_sell', name: 'Private Owner', phone: '0999999999', line_id: 'owner-line',
+    message: 'ขายที่ดิน เนื้อที่ 1 ไร่ 3 งาน 95 ตารางวา โทร 0999999999 owner-line',
+    consignment_details: { property_type: 'land', district: 'หาดใหญ่', subdistrict: 'ควนลัง', province: 'สงขลา', expected_price: 6900000, photos },
+  };
+  const ui = await editor(undefined, 'cloudflare', undefined, undefined, inquiry);
+  const save = () => nodes(ui.render()).find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+  assert.equal(ui.saved.length, 0);
+  assert.equal(field(ui.render(), 'Latitude').props.value, '');
+  await save();
+  assert.equal(ui.saved.length, 0);
+  field(ui.render(), 'Latitude').props.onChange({ target: { value: '7.01' } });
+  field(ui.render(), 'Longitude').props.onChange({ target: { value: '100.51' } });
+  await save();
+  assert.equal(ui.saved.length, 1);
+  const property = ui.saved[0];
+  assert.equal(property.property_type, 'land');
+  assert.equal(property.price, 6900000);
+  assert.equal(property.land_size, 795);
+  assert.equal(property.district, 'หาดใหญ่');
+  assert.equal(property.subdistrict, 'ควนลัง');
+  assert.equal(property.published, false);
+  assert.equal(property.cover_image, photos[1]);
+  assert.deepEqual(Array.from(property.images), photos.slice(1));
+  assert.doesNotMatch(JSON.stringify(property), /Private Owner|0999999999|owner-line/);
+});
+
+test('missing consignment details never open a blank publishable editor', async () => {
+  const ui = await editor(undefined, 'firebase', undefined, undefined, { inquiry_type: 'viewing' });
+  assert.equal(nodes(ui.render()).some(node => node.type === 'form'), false);
+  assert.match(text(ui.render()), /ไม่พบคำขอฝากขาย/);
 });
