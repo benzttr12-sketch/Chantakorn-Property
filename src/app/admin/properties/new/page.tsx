@@ -41,9 +41,12 @@ import {
 import { 
   createProperty, 
   updateProperty, 
-  fetchAdminPropertyById, 
+  fetchAdminPropertyById,
+  fetchInquiryById,
   fetchUsers 
 } from '@/lib/store/properties-store';
+import { consignmentDraft } from '@/lib/inquiry-listing';
+import { listingImages } from '@/lib/inquiry-media';
 import { getAgents } from '@/lib/store/agents-store';
 import { fetchStaffApi } from '@/lib/staff-api';
 import { loadStaffPropertyPhotos } from '@/lib/property-media';
@@ -88,13 +91,16 @@ function PropertyEditor() {
   const router = useRouter();
   const params = useSearchParams();
   const editId = params?.get('id');
-  const [loading, setLoading] = useState(Boolean(editId));
+  const inquiryId = editId ? null : params?.get('inquiryId');
+  const photoSelection = params?.get('photos') || '';
+  const [loading, setLoading] = useState(Boolean(editId || inquiryId));
+  const [needsType, setNeedsType] = useState(false);
   const [error, setError] = useState('');
-  const [editorLoaded, setEditorLoaded] = useState(!editId);
+  const [editorLoaded, setEditorLoaded] = useState(!editId && !inquiryId);
   const [editorRevision, setEditorRevision] = useState<string | undefined>();
   const [editorPropertyId, setEditorPropertyId] = useState<string | null>(null);
   const [slugEdited, setSlugEdited] = useState(Boolean(editId));
-  const [published, setPublished] = useState(true);
+  const [published, setPublished] = useState(!inquiryId);
 
   // Form State
   const [title, setTitle] = useState('');
@@ -165,7 +171,8 @@ function PropertyEditor() {
   }, [createdSuccessData, router]);
 
   // Auto-calculated nearby landmarks based on pinned coordinates
-  const autoLandmarks = isValidLatLng(Number(latitude), Number(longitude))
+  const hasCoordinates = Boolean(latitude.trim() && longitude.trim()) && isValidLatLng(Number(latitude), Number(longitude));
+  const autoLandmarks = hasCoordinates
     ? calculateNearbyLandmarks(Number(latitude), Number(longitude), { limit: 8 })
     : [];
 
@@ -581,6 +588,40 @@ function PropertyEditor() {
     }
   };
 
+  // Only a staff-side read populates the form. Never persist the inquiry or
+  // put customer text, contact details or media bytes in navigation state.
+  useEffect(() => {
+    if (!inquiryId) return;
+    let active = true;
+    fetchInquiryById(inquiryId).then(async inquiry => {
+      if (!active) return;
+      const draft = inquiry && consignmentDraft(inquiry);
+      if (!inquiry || !draft) throw new Error('ไม่พบคำขอฝากขายนี้');
+      const photos = await listingImages(inquiryId, inquiry.consignment_details?.photos || [], photoSelection);
+      if (!active) return;
+      setTitle(draft.title);
+      setSlug(`${slugify(draft.title)}-${Date.now()}`);
+      setDescription(draft.description);
+      if (draft.propertyType) setPropertyType(draft.propertyType);
+      setNeedsType(!draft.propertyType);
+      setPrice(String(draft.price ?? ''));
+      setUsableArea(String(draft.area ?? ''));
+      setLandSize(String(draft.land?.squareWah ?? ''));
+      setDistrict(draft.district);
+      setSubdistrict(draft.subdistrict);
+      setLatitude('');
+      setLongitude('');
+      setImages(photos);
+      setCoverImage(photos[0] || '');
+      setEditorLoaded(true);
+    }).catch(err => {
+      if (active) setError(err instanceof Error ? err.message : 'เปิดคำขอฝากขายไม่สำเร็จ');
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [inquiryId, photoSelection]);
+
   // 2. Load Property Data if in Edit Mode
   useEffect(() => {
     if (!editId) return;
@@ -641,6 +682,12 @@ function PropertyEditor() {
   // Handle District Change & Auto-fill Center Coordinates & Default Subdistrict
   const handleDistrictChange = (newDistrict: string) => {
     setDistrict(newDistrict);
+    if (inquiryId) {
+      setSubdistrict('');
+      setLatitude('');
+      setLongitude('');
+      return;
+    }
     const subList = getSongkhlaSubdistricts(newDistrict);
     if (subList.length > 0) {
       setSubdistrict(subList[0]);
@@ -655,6 +702,7 @@ function PropertyEditor() {
   // Handle Subdistrict Change & update coords if available
   const handleSubdistrictChange = (newSub: string) => {
     setSubdistrict(newSub);
+    if (inquiryId) return;
     const coords = getSongkhlaCoordinates(district, newSub);
     setLatitude(coords.lat.toFixed(4));
     setLongitude(coords.lng.toFixed(4));
@@ -861,6 +909,11 @@ function PropertyEditor() {
       handleScrollToSection('section-1-basic');
       return; 
     }
+    if (needsType) {
+      setError('กรุณาเลือกประเภททรัพย์');
+      handleScrollToSection('section-1-basic');
+      return;
+    }
     if (!district || !subdistrict) {
       setError('กรุณาเลือกอำเภอและตำบลในจังหวัดสงขลา');
       handleScrollToSection('section-2-location');
@@ -876,7 +929,7 @@ function PropertyEditor() {
       handleScrollToSection('section-6-agent');
       return;
     }
-    if (!Number.isFinite(Number(latitude)) || Math.abs(Number(latitude)) > 90 || !Number.isFinite(Number(longitude)) || Math.abs(Number(longitude)) > 180) { 
+    if (!hasCoordinates) {
       setError('พิกัดละติจูดหรือลองจิจูดไม่ถูกต้อง'); 
       handleScrollToSection('section-2-map-tools');
       return; 
@@ -977,7 +1030,9 @@ function PropertyEditor() {
     return (
       <div className="p-8 bg-red-50 text-red-700 rounded-2xl border border-red-200 text-center space-y-3">
         <p className="font-bold">{error || 'ไม่สามารถเปิดรายการนี้ได้'}</p>
-        <Link href="/admin/properties" className="text-xs font-bold underline">กลับหน้ารายการทรัพย์</Link>
+        <Link href={inquiryId ? '/admin/inquiries' : '/admin/properties'} className="text-xs font-bold underline">
+          {inquiryId ? 'กลับไปเลือกคำขอฝากขาย' : 'กลับหน้ารายการทรัพย์'}
+        </Link>
       </div>
     );
   }
@@ -1043,8 +1098,8 @@ function PropertyEditor() {
       targetElementId: 'section-2-map-tools',
       label: 'พิกัดแผนที่ (Latitude & Longitude)',
       isRequired: false,
-      isValid: isValidLatLng(Number(latitude), Number(longitude)),
-      message: !isValidLatLng(Number(latitude), Number(longitude)) 
+      isValid: hasCoordinates,
+      message: !hasCoordinates
         ? 'พิกัดยังไม่ถูกต้อง' 
         : `พิกัด ${Number(latitude).toFixed(4)}, ${Number(longitude).toFixed(4)}`,
       currentValuePreview: `${latitude}, ${longitude}`,
@@ -1158,6 +1213,12 @@ function PropertyEditor() {
           <span>{error}</span>
         </div>
       )}
+
+      {inquiryId && <div className="space-y-1 rounded-2xl border border-gold-200 bg-gold-50 p-4 text-sm text-navy-950">
+        <p className="font-bold">สร้างประกาศจากคำขอฝากขาย · นำเข้า {images.length} รูป</p>
+        <p>ตรวจประเภททรัพย์ ราคา เนื้อที่ และรูปภาพ ระบุตำบลและพิกัดจริงก่อนบันทึก</p>
+        <p>หากพร้อมลงเว็บไซต์ ให้เลือก “เผยแพร่ประกาศบนเว็บไซต์ทันที” ในส่วนที่ 6 แล้วกดบันทึกและเผยแพร่</p>
+      </div>}
 
       {currentUserRole === 'USER' && (
         <div className="rounded-2xl bg-amber-50 border border-amber-300 p-4 text-xs sm:text-sm text-amber-900 flex items-start space-x-3 shadow-xs">
@@ -1497,10 +1558,11 @@ function PropertyEditor() {
                 ประเภทอสังหาริมทรัพย์ *
               </label>
               <select
-                value={propertyType}
-                onChange={(e) => setPropertyType(e.target.value as PropertyType)}
+                value={needsType ? '' : propertyType}
+                onChange={(e) => { setPropertyType(e.target.value as PropertyType); setNeedsType(false); }}
                 className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs text-gray-900 font-medium focus:bg-white focus:ring-2 focus:ring-gold-500 outline-hidden"
               >
+                {needsType && <option value="" disabled>เลือกประเภททรัพย์</option>}
                 <option value="house">บ้านเดี่ยว / ทาวน์โฮม / บ้านแฝด</option>
                 <option value="condo">คอนโดมิเนียม</option>
                 <option value="land">ที่ดินเปล่า / ที่ดินจัดสรร</option>
@@ -1581,6 +1643,7 @@ function PropertyEditor() {
                 onChange={(e) => handleDistrictChange(e.target.value)}
                 className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs text-navy-950 font-bold focus:bg-white focus:ring-2 focus:ring-gold-500 outline-hidden"
               >
+                {!district && <option value="" disabled>เลือกอำเภอ</option>}
                 {DISTRICTS_LIST.map((dist) => (
                   <option key={dist} value={dist}>อำเภอ{dist}</option>
                 ))}
@@ -1598,6 +1661,7 @@ function PropertyEditor() {
                   onChange={(e) => handleSubdistrictChange(e.target.value)}
                   className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs text-navy-950 font-medium focus:bg-white focus:ring-2 focus:ring-gold-500 outline-hidden"
                 >
+                  {!subdistrict && <option value="" disabled>เลือกตำบล</option>}
                   {availableSubdistricts.map((sub) => (
                     <option key={sub} value={sub}>ตำบล{sub}</option>
                   ))}
@@ -1657,7 +1721,7 @@ function PropertyEditor() {
                 </div>
 
                 {/* Direct Google Maps open link */}
-                {isValidLatLng(Number(latitude), Number(longitude)) && (
+                {hasCoordinates && (
                   <a
                     href={`https://www.google.com/maps?q=${latitude},${longitude}`}
                     target="_blank"
@@ -1789,7 +1853,7 @@ function PropertyEditor() {
               </div>
 
               {/* Map Preview Iframe */}
-              {mapToolsOpen && showMapPreview && isValidLatLng(Number(latitude), Number(longitude)) && (
+              {mapToolsOpen && showMapPreview && hasCoordinates && (
                 <div className="mt-2 rounded-xl overflow-hidden border border-gold-200 bg-gray-100 relative inset-shadow-sm">
                   <div className="p-2 bg-gray-50 border-b border-gray-200 flex items-center justify-between text-[11px] text-gray-600 px-3">
                     <span className="font-semibold text-navy-950 flex items-center gap-1">
@@ -1841,15 +1905,15 @@ function PropertyEditor() {
               </label>
               <div className="p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs flex items-center justify-between text-navy-950">
                 <span className="font-semibold text-[11px]">
-                  {isValidLatLng(Number(latitude), Number(longitude)) ? 'พิกัดสมบูรณ์ พร้อมแสดงผล' : 'พิกัดไม่ถูกต้อง'}
+                  {hasCoordinates ? 'พิกัดสมบูรณ์ พร้อมแสดงผล' : 'พิกัดไม่ถูกต้อง'}
                 </span>
-                <span className={`w-2.5 h-2.5 rounded-full ${isValidLatLng(Number(latitude), Number(longitude)) ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                <span className={`w-2.5 h-2.5 rounded-full ${hasCoordinates ? 'bg-emerald-500' : 'bg-red-500'}`} />
               </div>
             </div>
           </div>
 
           {/* Auto-Discovered Nearby Landmarks Box */}
-          {isValidLatLng(Number(latitude), Number(longitude)) && (
+          {hasCoordinates && (
             <div className="mt-4 p-4 rounded-xl bg-linear-to-br/srgb from-slate-50 to-gold-50/30 border border-gold-200">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                 <div className="flex items-center space-x-2">
@@ -2970,6 +3034,11 @@ function PropertyEditor() {
   );
 }
 
+function EditorRoute() {
+  const params = useSearchParams();
+  return <PropertyEditor key={JSON.stringify([params?.get('id'), params?.get('inquiryId'), params?.get('photos')])} />;
+}
+
 export default function AddPropertyPage() {
   return (
     <Suspense fallback={
@@ -2978,7 +3047,7 @@ export default function AddPropertyPage() {
         <p className="text-xs text-gray-500">กำลังเปิดระบบจัดการทรัพย์...</p>
       </div>
     }>
-      <PropertyEditor />
+      <EditorRoute />
     </Suspense>
   );
 }

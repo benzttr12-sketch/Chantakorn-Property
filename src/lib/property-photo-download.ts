@@ -41,6 +41,12 @@ export async function fetchPropertyPhoto(src: string, propertyId: string, signal
     }
     url = new URL(photo.data_url);
   }
+  return fetchRasterPhoto(url, signal);
+}
+
+/** Decode stored photos locally or request a remote raster without staff credentials. */
+export async function fetchRasterPhoto(url: URL, signal?: AbortSignal): Promise<Blob> {
+  signal?.throwIfAborted();
   if (url.protocol === 'data:') {
     const match = rasterDataUrl.exec(url.href);
     if (!match) throw new Error('ชนิดไฟล์รูปภาพไม่รองรับ');
@@ -70,10 +76,14 @@ export async function fetchPropertyPhoto(src: string, propertyId: string, signal
   return blob;
 }
 
-export function propertyPhotoFilename(propertyId: string, index: number, type: string): string {
+export function photoExtension(type: string): string {
   const mime = type.split(';')[0].trim().toLowerCase();
   if (!Object.hasOwn(extensions, mime)) throw new Error('ชนิดไฟล์รูปภาพไม่รองรับ');
-  const extension = extensions[mime];
+  return extensions[mime];
+}
+
+export function propertyPhotoFilename(propertyId: string, index: number, type: string): string {
+  const extension = photoExtension(type);
   const code = formatPropertyCode(propertyId).replace(/[^A-Za-z0-9_-]/g, '-');
   return `${code}-facebook-${String(index + 1).padStart(2, '0')}.${extension}`;
 }
