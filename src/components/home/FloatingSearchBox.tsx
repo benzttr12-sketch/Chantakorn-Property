@@ -14,10 +14,10 @@ const tabs = [
 
 type SearchTab = (typeof tabs)[number]['value'];
 
-const fieldClass = 'relative min-w-0 rounded-xl border border-[#e1dfd9] bg-[#fdfcf9] hover:border-[#b59b68] focus-within:border-[#a17b3a]';
-const labelClass = 'pointer-events-none absolute left-3 top-2 flex items-center gap-1.5 text-xs font-medium text-[#71562b]';
-const selectClass = 'block min-h-16 w-full min-w-0 cursor-pointer appearance-none truncate rounded-xl bg-transparent pl-3 pr-8 pb-2 pt-7 text-sm font-medium text-navy-950 xl:text-base';
-const arrowClass = 'pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-slate-500';
+const fieldClass = 'relative min-w-0 rounded-xl border border-[#e5e3db] bg-[#faf9f5] transition-colors hover:border-[#b59b68] focus-within:border-[#a17b3a] lg:border-transparent lg:bg-white lg:hover:bg-[#faf8f2] lg:before:absolute lg:before:top-2 lg:before:-left-2 lg:before:h-12 lg:before:w-px lg:before:bg-[#e5e3db] lg:first:before:hidden';
+const labelClass = 'pointer-events-none absolute left-2.5 top-2 flex items-center gap-1.5 text-xs font-medium text-[#815f27] sm:left-4';
+const selectClass = 'block min-h-16 w-full min-w-0 cursor-pointer appearance-none truncate rounded-xl bg-transparent pl-2.5 pr-6 pb-2 pt-7 text-sm font-medium text-[#082736] sm:pl-4 sm:pr-8 xl:text-base';
+const arrowClass = 'pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2 text-slate-500 sm:right-3';
 
 export default function FloatingSearchBox() {
   const router = useRouter();
@@ -49,16 +49,16 @@ export default function FloatingSearchBox() {
   }
 
   return (
-    <div className="grid grid-cols-[1fr_auto] items-center rounded-[1.25rem] bg-white px-3 pb-4 shadow-[0_14px_40px_-16px_rgba(15,32,45,0.22)] ring-1 ring-black/5 min-[360px]:px-4 sm:px-6 sm:pb-6">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center rounded-[1.5rem] bg-white px-3 pb-3 shadow-[0_18px_50px_-22px_rgba(8,39,54,0.30)] ring-1 ring-black/5 min-[360px]:px-4 min-[360px]:pb-4 sm:px-6 sm:pb-5">
       <h2 id="home-search-title" className="sr-only">ค้นหาทรัพย์</h2>
-      <div role="group" aria-label="เลือกซื้อ เช่า หรือขายฝาก" className="flex min-w-0 gap-1.5 min-[360px]:gap-3 sm:gap-8">
+      <div role="group" aria-label="เลือกซื้อ เช่า หรือขายฝาก" className="flex min-w-0 gap-1.5 min-[360px]:gap-3 sm:gap-7 lg:pl-3">
         {tabs.map(({ value, label }) => (
           <button
             key={value}
             type="button"
             onClick={() => selectTab(value)}
             aria-pressed={tab === value}
-            className={`min-h-12 min-w-11 cursor-pointer border-b-[3px] pt-1 text-sm font-semibold transition-colors sm:min-h-14 sm:text-base ${
+            className={`min-h-12 min-w-11 cursor-pointer border-b-[3px] pt-1 text-xs font-semibold transition-colors min-[360px]:text-sm sm:min-h-14 sm:px-1 sm:text-base ${
               tab === value ? 'border-[#bb8d46] text-navy-950' : 'border-transparent text-slate-500 hover:text-navy-950'
             }`}
           >
@@ -82,7 +82,7 @@ export default function FloatingSearchBox() {
           </Link>
         </div>
       ) : (
-        <form onSubmit={handleSearch} className="col-span-full mt-3 grid min-w-0 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-[1fr_1fr_1fr_0.67fr]">
+        <form onSubmit={handleSearch} className="col-span-full grid min-w-0 grid-cols-2 gap-2 border-t border-[#eeeae2] pt-3 sm:gap-3 lg:grid-cols-[1fr_1.05fr_1fr_0.7fr] lg:pt-4">
           <div className={fieldClass}>
             <label htmlFor="home-search-type" className={labelClass}><House size={14} aria-hidden="true" /> ประเภททรัพย์</label>
             <select
@@ -91,7 +91,7 @@ export default function FloatingSearchBox() {
               onChange={(e) => setPropertyType(e.target.value)}
               className={selectClass}
             >
-              <option value="all">ทุกประเภททรัพย์</option>
+              <option value="all">ทุกประเภท</option>
               <option value="house">บ้าน / ทาวน์โฮม / พูลวิลล่า</option>
               <option value="land">ที่ดิน</option>
               <option value="condo">คอนโด</option>
@@ -109,7 +109,7 @@ export default function FloatingSearchBox() {
               onChange={(e) => setDistrict(e.target.value)}
               className={selectClass}
             >
-              <option value="">ทุกทำเลในหาดใหญ่–สงขลา</option>
+              <option value="">ทุกอำเภอ</option>
               {DISTRICTS_LIST.map((dist) => (
                 <option key={dist} value={dist}>
                   {dist}
@@ -127,7 +127,7 @@ export default function FloatingSearchBox() {
               onChange={(e) => setMaxPrice(e.target.value)}
               className={selectClass}
             >
-              <option value="">ทุกช่วงราคา</option>
+              <option value="">ทุกราคา</option>
               {tab === 'sale' ? (
                 <>
                   <option value="2000000">ไม่เกิน 2 ล้านบาท</option>
@@ -150,7 +150,7 @@ export default function FloatingSearchBox() {
 
           <button
             type="submit"
-            className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#0b2334] px-3 py-2 text-base font-semibold text-white transition-colors hover:bg-[#163b50]"
+            className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#0b3040] px-2 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#154859] sm:gap-2 sm:text-base"
           >
             <Search size={19} className="text-[#f6d491]" aria-hidden="true" />
             ค้นหาทรัพย์

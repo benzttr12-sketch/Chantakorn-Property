@@ -4,8 +4,9 @@ import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { propertyHref } from '@/components/properties/property-link';
-import { Heart, MapPin, Bed, Bath, Maximize, Images, ImageOff, ArrowRight, Video, Scale } from 'lucide-react';
+import { Heart, MapPin, Bed, Bath, Maximize, Images, ImageOff, ArrowRight, ChevronLeft, ChevronRight, Video, Scale } from 'lucide-react';
 import { PropertyCardProps } from '@/lib/types';
+import { landLabel } from '@/lib/consignment-input';
 import { formatPrice, getPropertyStatusBadge, formatThaiNumber, formatPropertyCode } from '@/lib/utils';
 import { getFavoriteIds, toggleFavoriteId } from '@/lib/store/properties-store';
 import { getCompareIds, toggleCompareId } from '@/lib/store/compare-store';
@@ -31,7 +32,9 @@ export default function PropertyCard({
   video_url,
   slug,
   facingDirection,
-}: PropertyCardProps) {
+  homePreview = false,
+}: PropertyCardProps & { homePreview?: boolean }) {
+  const [photoIndex, setPhotoIndex] = useState(0);
   const [isFavorite, setIsFavorite] = useState(false);
   const [isComparing, setIsComparing] = useState(false);
   const [failedImages, setFailedImages] = useState<string[]>([]);
@@ -43,6 +46,7 @@ export default function PropertyCard({
     setIsComparing(getCompareIds().includes(id));
     setFavoriteFeedback(false);
     setFailedImages([]);
+    setPhotoIndex(0);
 
     const handleFavUpdate = () => {
       setIsFavorite(getFavoriteIds().includes(id));
@@ -78,34 +82,62 @@ export default function PropertyCard({
   };
 
   const statusBadge = getPropertyStatusBadge(status);
-  const imageCount = images.length > 0 ? images.length : coverImage ? 1 : 0;
+  const photos = Array.from(new Set([coverImage, ...images])).filter(image => image && !failedImages.includes(image));
+  const imageCount = homePreview ? photos.length : images.length || (coverImage ? 1 : 0);
+  const current = Math.min(photoIndex, Math.max(0, photos.length - 1));
+  const displayImage = photos[current];
+  const sizeLabel = homePreview && landSize > 0 && landSize <= 1e9
+    ? landLabel(landSize)
+    : `${formatThaiNumber(landSize)} ตร.ว.`;
   const displayLocation = location || `${district}, ${province}`;
 
-  const displayImage = [coverImage, ...images].find(image => image && !failedImages.includes(image));
+  function changePhoto(direction: number) {
+    setPhotoIndex(previous => (Math.min(previous, photos.length - 1) + direction + photos.length) % photos.length);
+  }
 
   return (
     <div className="property-card group flex h-full flex-col overflow-hidden rounded-2xl border border-[#e8e3da] bg-white shadow-[0_4px_24px_-14px_rgba(11,31,58,0.2)]">
       {/* 4:3 Image Container with Overlays */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100 image-loading-shimmer">
+      <div className={`relative w-full overflow-hidden bg-slate-100 image-loading-shimmer ${homePreview ? 'aspect-[3/2]' : 'aspect-[4/3]'}`}>
         <Link href={propertyHref({ id, slug })} className="property-card-image-link relative block w-full h-full">
           {displayImage ? (
             <Image
+              key={displayImage}
               src={displayImage}
-              alt={title}
+              alt={homePreview ? `${title} รูปที่ ${current + 1}` : title}
               fill
               unoptimized={displayImage.startsWith('data:')}
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
               className="property-card-image object-cover"
               onError={() => setFailedImages(previous => previous.includes(displayImage) ? previous : [...previous, displayImage])}
-              priority={imagePriority}
+              priority={imagePriority && current === 0}
             />
           ) : (
             <span className="flex h-full flex-col items-center justify-center gap-3 bg-slate-100 px-4 text-sm text-slate-500">
               <ImageOff className="h-9 w-9" aria-hidden="true" />
-              <span>{imageCount ? 'ยังแสดงรูปทรัพย์ไม่ได้' : 'ยังไม่มีรูปทรัพย์'}</span>
+              <span>{imageCount || failedImages.length ? 'ยังแสดงรูปทรัพย์ไม่ได้' : 'ยังไม่มีรูปทรัพย์'}</span>
             </span>
           )}
         </Link>
+
+        {homePreview && photos.length > 1 && (
+          <div className="pointer-events-none absolute inset-x-2 top-1/2 z-10 flex -translate-y-1/2 justify-between">
+            {([-1, 1] as const).map(direction => {
+              const Icon = direction === -1 ? ChevronLeft : ChevronRight;
+              return (
+                <button
+                  key={direction}
+                  type="button"
+                  aria-label={`${direction === -1 ? 'รูปก่อนหน้า' : 'รูปถัดไป'}ของ${title}`}
+                  onClick={() => changePhoto(direction)}
+                  className="pointer-events-auto grid size-11 place-items-center rounded-full border border-white/40 bg-[#061f2b]/55 text-white backdrop-blur-sm transition-opacity hover:bg-[#072837] [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
+                >
+                  <Icon size={20} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Top-Left: Status Badge */}
         <div className="absolute left-3 top-3 z-10 inline-flex min-h-8 items-center gap-2 rounded-lg border border-white/70 bg-[#fffdf8]/95 px-3 py-1.5 text-xs font-semibold text-navy-950 shadow-sm backdrop-blur-sm">
@@ -153,7 +185,9 @@ export default function PropertyCard({
           <div className="flex items-center space-x-1.5">
             <span className="flex items-center gap-1.5 rounded-md bg-navy-950/60 px-2 py-1 font-medium backdrop-blur-sm">
               <Images className="h-3.5 w-3.5 text-[#efe3cb]" aria-hidden="true" />
-              <span>{imageCount} รูป</span>
+              {homePreview && imageCount ? (
+                <span aria-live="polite" aria-atomic="true" className="tabular-nums">{current + 1} / {imageCount}</span>
+              ) : <span>{imageCount} รูป</span>}
             </span>
             {video_url && (
               <span className="flex items-center gap-1 rounded-md bg-navy-950/60 px-2 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
@@ -173,7 +207,7 @@ export default function PropertyCard({
 
       {/* Card Content */}
       <div className="flex grow flex-col justify-between bg-white p-5">
-        <div>
+        <div className={homePreview ? 'flex flex-col' : undefined}>
           {/* Location & Facing Direction */}
           <div className="mb-3 flex items-center justify-between text-xs text-slate-600">
             <div className="flex items-center truncate mr-2">
@@ -196,8 +230,8 @@ export default function PropertyCard({
           </Link>
 
           {/* Price */}
-          <div className="mb-4 mt-3">
-            <span className="text-xl font-semibold tracking-tight text-navy-950 tabular-nums sm:text-2xl">
+          <div className={homePreview ? 'order-first mb-2' : 'mb-4 mt-3'}>
+            <span className={`font-semibold tracking-tight tabular-nums ${homePreview ? 'text-[1.65rem] leading-tight text-[#083749]' : 'text-xl text-navy-950 sm:text-2xl'}`}>
               {formatPrice(price, status)}
             </span>
           </div>
@@ -205,7 +239,7 @@ export default function PropertyCard({
 
         {/* Specs Bar */}
         <div>
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-[#eee9e0] pt-3 text-xs font-medium text-slate-600">
+          <div className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-[#eee9e0] pt-3 text-xs font-medium text-slate-600 ${homePreview ? 'mt-4' : ''}`}>
             {bedrooms > 0 ? (
               <div className="flex items-center space-x-1" title={`${bedrooms} ห้องนอน`}>
                 <Bed className="w-4 h-4 text-slate-800" />
@@ -215,7 +249,7 @@ export default function PropertyCard({
               landSize > 0 && (
                 <div className="flex items-center space-x-1" title="ขนาดที่ดิน">
                   <Maximize className="w-4 h-4 text-slate-800" />
-                  <span>{formatThaiNumber(landSize)} ตร.ว.</span>
+                  <span>{sizeLabel}</span>
                 </div>
               )
             )}
@@ -235,7 +269,7 @@ export default function PropertyCard({
             ) : landSize > 0 && bedrooms > 0 ? (
               <div className="flex items-center space-x-1" title="ขนาดที่ดิน">
                 <Maximize className="w-4 h-4 text-slate-800" />
-                <span>{formatThaiNumber(landSize)} ตร.ว.</span>
+                <span>{sizeLabel}</span>
               </div>
             ) : null}
           </div>

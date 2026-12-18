@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
-import { ArrowRight, ChevronDown, Building, Home, Trees, Store, RotateCcw } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, ArrowUpDown, ChevronDown, Building, Home, Trees, Store, RotateCcw } from 'lucide-react';
 import PropertyCard from '@/components/properties/PropertyCard';
 import { Property } from '@/lib/types';
 import { fetchProperties } from '@/lib/store/properties-store';
@@ -35,6 +35,7 @@ function FeaturedCard({ property, index }: { property: Property; index: number }
       bathrooms={property.bathrooms}
       landSize={property.land_size}
       usableArea={property.usable_area}
+      homePreview
       featured={property.featured}
       imagePriority={index < 3 && property.featured}
       video_url={property.video_url}
@@ -48,6 +49,7 @@ function FeaturedCard({ property, index }: { property: Property; index: number }
 export default function FeaturedProperties() {
   const [allProperties, setAllProperties] = useState<Property[]>([]);
   const [activeCategory, setActiveCategory] = useState('all');
+  const [sort, setSort] = useState('featured');
   const [visibleLimit, setVisibleLimit] = useState(INITIAL_COUNT);
   const gridRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
@@ -97,8 +99,18 @@ export default function FeaturedProperties() {
     const filtered = activeCategory === 'all'
       ? allProperties
       : allProperties.filter(property => property.property_type === activeCategory);
+    if (sort === 'lowest' || sort === 'highest') {
+      return [...filtered].sort((a, b) => {
+        // Contact-for-price listings stay last in both directions.
+        if (!a.price || !b.price) return Number(!a.price) - Number(!b.price);
+        return sort === 'lowest' ? a.price - b.price : b.price - a.price;
+      });
+    }
+    if (sort === 'newest') {
+      return [...filtered].sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0));
+    }
     return [...filtered.filter(property => property.featured), ...filtered.filter(property => !property.featured)];
-  }, [allProperties, activeCategory]);
+  }, [allProperties, activeCategory, sort]);
 
   const displayedProperties = orderedProperties.slice(0, visibleLimit);
   const totalMatches = orderedProperties.length;
@@ -106,44 +118,66 @@ export default function FeaturedProperties() {
   const activeLabel = FILTER_TABS.find(tab => tab.id === activeCategory)?.label || 'ทั้งหมด';
 
   return (
-    <section id="home-properties" aria-labelledby="home-properties-title" className="relative scroll-mt-24 py-8 md:py-12">
+    <section id="home-properties" aria-labelledby="home-properties-title" className="relative scroll-mt-24 pb-10 pt-8 md:pb-16 md:pt-12">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 id="home-properties-title" className="home-section-title">
-            ทรัพย์แนะนำ
-          </h2>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-2 sm:mb-5">
+          <div>
+            <p aria-hidden="true" className="mb-1 flex items-center gap-2 text-[10px] font-semibold tracking-[0.2em] text-[#876128] sm:text-xs">
+              <span className="h-px w-7 bg-[#b18a4c]" /> PROPERTY COLLECTION
+            </p>
+            <h2 id="home-properties-title" className="text-2xl font-semibold tracking-tight text-[#092937] sm:text-4xl">
+              ทรัพย์แนะนำ
+            </h2>
+          </div>
           <Link href="/properties" className="home-section-link">
-            ดูทรัพย์ทั้งหมด<ArrowRight aria-hidden="true" className="size-4" />
+            ดูทรัพย์ทั้งหมด<ArrowUpRight aria-hidden="true" className="size-4" />
           </Link>
         </div>
 
-        <div id="home-categories" role="group" aria-label="เลือกประเภททรัพย์" className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pt-1 pb-3 sm:mx-0 sm:px-1">
-          {FILTER_TABS.map(tab => {
-            const Icon = tab.icon;
-            const isActive = activeCategory === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                aria-pressed={isActive}
-                aria-controls="home-property-results"
-                onClick={() => selectCategory(tab.id)}
-                className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-gold-500 focus-visible:ring-offset-2 sm:text-sm ${isActive ? 'border-navy-950 bg-navy-950 text-[#efe3cb] shadow-sm' : 'border-[#e4ded1] bg-white/75 text-slate-600 hover:border-gold-300 hover:text-navy-950'}`}
-              >
-                {Icon && <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
-                <span>{tab.label}</span>
-                <span className={`rounded-full px-1.5 text-[11px] leading-5 ${isActive ? 'bg-white/10 text-gold-200' : 'bg-slate-100 text-slate-500'}`}>
-                  {loading || error ? '—' : categoryCounts.get(tab.id) || 0}
-                </span>
-              </button>
-            );
-          })}
+        <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 lg:mb-5 lg:gap-x-5 lg:gap-y-1">
+          <div id="home-categories" role="group" aria-label="เลือกประเภททรัพย์" className="no-scrollbar col-span-full -mx-4 flex min-w-0 items-center gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:px-1 lg:col-span-1">
+            {FILTER_TABS.map(tab => {
+              const Icon = tab.icon;
+              const isActive = activeCategory === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-pressed={isActive}
+                  aria-controls="home-property-results"
+                  onClick={() => selectCategory(tab.id)}
+                  className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-gold-500 focus-visible:ring-offset-2 sm:text-sm ${isActive ? 'border-[#092d3d] bg-[#092d3d] text-white shadow-sm' : 'border-[#e4ded1] bg-white/75 text-slate-600 hover:border-gold-300 hover:text-navy-950'}`}
+                >
+                  {Icon && <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
+                  <span>{tab.label}</span>
+                  <span className={`rounded-full px-1.5 text-[11px] leading-5 ${isActive ? 'bg-white/10 text-gold-200' : 'bg-slate-100 text-slate-500'}`}>
+                    {loading || error ? '—' : categoryCounts.get(tab.id) || 0}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p role="status" aria-live="polite" className="row-start-2 flex items-center text-xs leading-relaxed text-slate-600 lg:col-span-full lg:pt-1">
+            {loading ? 'กำลังโหลดรายการทรัพย์…' : error ? 'ยังโหลดรายการทรัพย์ไม่ได้' : `${activeLabel} · ${nextCount ? `แสดง ${displayedProperties.length} จาก ${totalMatches}` : totalMatches} รายการ`}
+          </p>
+          <label className="relative col-start-2 row-start-2 inline-flex min-h-11 items-center text-xs font-medium text-[#294754] lg:row-start-1 lg:text-sm">
+            <ArrowUpDown className="pointer-events-none absolute left-2 size-4 text-[#88652c]" aria-hidden="true" />
+            <span className="sr-only">เรียงลำดับทรัพย์</span>
+            <select
+              value={sort}
+              onChange={event => setSort(event.target.value)}
+              className="min-h-11 cursor-pointer appearance-none rounded-xl bg-transparent pl-8 pr-7 hover:bg-white"
+            >
+              <option value="featured">แนะนำก่อน</option>
+              <option value="newest">ลงล่าสุด</option>
+              <option value="lowest">ราคาต่ำไปสูง</option>
+              <option value="highest">ราคาสูงไปต่ำ</option>
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-1 size-4" aria-hidden="true" />
+          </label>
         </div>
 
         <div id="home-property-results" aria-busy={loading}>
-          <p role="status" aria-live="polite" className="mb-4 text-xs leading-relaxed text-slate-600">
-            {loading ? 'กำลังโหลดรายการทรัพย์…' : error ? 'ยังโหลดรายการทรัพย์ไม่ได้' : `${activeLabel} · ${nextCount ? `แสดง ${displayedProperties.length} จาก ${totalMatches}` : totalMatches} รายการ`}
-          </p>
           {loading ? (
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
               {[0, 1, 2].map(index => <div key={index} className="h-[420px] rounded-3xl border border-slate-200 bg-slate-100 motion-safe:animate-pulse" />)}

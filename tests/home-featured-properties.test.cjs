@@ -52,6 +52,7 @@ async function homepage(rows) {
     cards: () => render().filter(node => node.type === 'Card').map(node => node.props),
     button: prefix => render().find(node => node.type === 'button' && label(node).startsWith(prefix)),
     status: () => label(render().find(node => node.props.role === 'status')),
+    sort: value => render().find(node => node.type === 'select').props.onChange({ target: { value } }),
     requests: () => requests,
   };
 }
@@ -93,4 +94,79 @@ test('each category has its own remaining count and switching resets the initial
   ui.button('ดูรายการทั้งหมด').props.onClick();
   assert.equal(ui.cards().length, 9);
   assert.equal(ui.requests(), 1);
+});
+
+test('sorting respects the category, keeps unknown prices last and restores the featured order', async () => {
+  const ui = await homepage([
+    { id: 'a', property_type: 'land', price: 4500000, created_at: '2026-01-02' },
+    { id: 'b', property_type: 'land', price: 0, created_at: '2026-02-02' },
+    { id: 'c', property_type: 'land', price: 1600000, featured: true, created_at: '2026-01-01' },
+    { id: 'd', property_type: 'house', price: 1000000, created_at: '2026-01-07' },
+  ]);
+  ui.button('ที่ดิน').props.onClick();
+  const ids = () => ui.cards().map(card => card.id);
+  ui.sort('lowest');
+  assert.deepEqual(ids(), ['c', 'a', 'b']);
+  ui.sort('highest');
+  assert.deepEqual(ids(), ['a', 'c', 'b']);
+  ui.sort('newest');
+  assert.deepEqual(ids(), ['b', 'a', 'c']);
+  ui.sort('featured');
+  assert.deepEqual(ids(), ['c', 'a', 'b']);
+  assert.equal(ui.requests(), 1);
+});
+
+test('homepage previews unique photos, wraps, skips broken media and shows Thai deed units', () => {
+  const hooks = [];
+  let index;
+  const react = {
+    createElement: (type, props, ...children) => ({ type, props: props || {}, children: children.flat(Infinity) }),
+    useState(initial) {
+      const key = index++;
+      if (!(key in hooks)) hooks[key] = initial;
+      return [hooks[key], next => { hooks[key] = typeof next === 'function' ? next(hooks[key]) : next; }];
+    },
+    useEffect() {},
+  };
+  const load = require('./load-ts.cjs')();
+  const mocks = {
+    react, 'next/link': 'Link', 'next/image': 'Image', 'lucide-react': {},
+    '@/components/properties/property-link': { propertyHref: ({ id }) => '/properties/' + id },
+    '@/lib/utils': load('lib/utils.ts'), '@/lib/consignment-input': load('lib/consignment-input.ts'),
+    '@/lib/store/properties-store': {}, '@/lib/store/compare-store': {},
+    '@/components/properties/SendToLineButton': 'Line',
+  };
+  const source = fs.readFileSync(path.join(__dirname, '../src/components/properties/PropertyCard.tsx'), 'utf8');
+  const { outputText } = ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, esModuleInterop: true,
+  } });
+  const exports = {};
+  vm.runInNewContext(outputText, { exports, require: name => mocks[name] });
+  const flatten = node => node?.children ? [node, ...node.children.flatMap(flatten)] : [];
+  function render(homePreview = true) {
+    index = 0;
+    return flatten(exports.default({
+      id: 'one', title: 'ที่ดิน', status: 'sale', district: 'หาดใหญ่', province: 'สงขลา', price: 6900000,
+      landSize: 795, coverImage: '/cover', images: ['/cover', '/two', '/three', '/two'], homePreview,
+    }));
+  }
+  const photo = () => render().find(node => node.type === 'Image')?.props;
+  const arrow = (label, home = true) => render(home).find(node => node.props['aria-label']?.startsWith(label));
+  assert.equal(arrow('รูปถัดไป', false), undefined);
+  assert.equal(photo().src, '/cover');
+  assert.ok(render().some(node => node.children.includes('1 ไร่ 3 งาน 95 ตร.ว.')));
+  arrow('รูปก่อนหน้า').props.onClick();
+  assert.equal(photo().src, '/three');
+  arrow('รูปถัดไป').props.onClick();
+  assert.equal(photo().src, '/cover');
+  arrow('รูปถัดไป').props.onClick();
+  assert.equal(photo().src, '/two');
+  photo().onError();
+  assert.equal(photo().src, '/three');
+  photo().onError();
+  assert.equal(photo().src, '/cover');
+  assert.equal(arrow('รูปถัดไป'), undefined);
+  photo().onError();
+  assert.equal(photo(), undefined);
+  assert.ok(render().some(node => node.props.href === '/properties/one'));
 });
