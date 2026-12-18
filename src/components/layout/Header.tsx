@@ -31,6 +31,7 @@ export default function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [favCount, setFavCount] = useState(0);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [failedAvatar, setFailedAvatar] = useState('');
   const rawPathname = usePathname();
   const pathname = rawPathname || '';
 
@@ -167,7 +168,7 @@ export default function Header() {
             {currentUser ? (
               <Link
                 id="topbar-profile-link"
-                href={currentUser.role === 'ADMIN' || currentUser.role === 'AGENT' ? '/admin' : '/profile'}
+                href="/profile"
                 className="inline-flex min-h-11 items-center gap-1.5 border-l border-white/15 px-3 text-[11px] text-[#efe3cb] transition-colors hover:text-white lg:hidden"
               >
                 <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
@@ -254,14 +255,14 @@ export default function Header() {
             {currentUser ? (
               <Link
                 id="main-user-profile-btn"
-                href={currentUser.role === 'ADMIN' || currentUser.role === 'AGENT' ? '/admin' : '/profile'}
+                href="/profile"
                 className="flex min-h-11 items-center gap-2 rounded-xl border border-[#d6b77b]/65 bg-white py-1 pl-1.5 pr-2.5 transition-colors hover:bg-[#efe3cb]"
                 title="คลิกเพื่อจัดการโปรไฟล์"
               >
                 <div className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-navy-950 ring-1 ring-[#d6b77b]">
-                  {currentUser.avatar_url ? (
+                  {currentUser.avatar_url && failedAvatar !== currentUser.avatar_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={currentUser.avatar_url} alt={currentUser.full_name} className="w-full h-full object-cover" />
+                    <img src={currentUser.avatar_url} referrerPolicy="no-referrer" onError={() => setFailedAvatar(currentUser.avatar_url || '')} alt={currentUser.full_name} className="w-full h-full object-cover" />
                   ) : (
                     <span className="text-xs font-semibold text-[#efe3cb]">
                       {(currentUser.full_name || 'U').charAt(0).toUpperCase()}
@@ -343,9 +344,9 @@ export default function Header() {
             <div className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-[#d6b77b]/45 bg-white p-4">
               <div className="flex min-w-0 items-center gap-3">
                 <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-navy-950 ring-1 ring-[#d6b77b]">
-                  {currentUser.avatar_url ? (
+                  {currentUser.avatar_url && failedAvatar !== currentUser.avatar_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={currentUser.avatar_url} alt={currentUser.full_name} className="w-full h-full object-cover" />
+                    <img src={currentUser.avatar_url} referrerPolicy="no-referrer" onError={() => setFailedAvatar(currentUser.avatar_url || '')} alt={currentUser.full_name} className="w-full h-full object-cover" />
                   ) : (
                     <span className="text-sm font-semibold text-[#efe3cb]">
                       {(currentUser.full_name || 'U').charAt(0).toUpperCase()}

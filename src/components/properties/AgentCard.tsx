@@ -34,6 +34,7 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
   const [visitorPhone, setVisitorPhone] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [failedPhoto, setFailedPhoto] = useState('');
   const [copiedLine, setCopiedLine] = useState(false);
 
   const handleCopyLine = () => {
@@ -83,9 +84,10 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
         {/* Agent Info Header */}
         <div className="flex items-center space-x-4">
           <div className="relative w-16 h-16 rounded-full overflow-hidden border-2 border-gold-400 shrink-0 bg-gray-100 shadow-xs">
-            {agent.photo_url ? (
+            {agent.photo_url && agent.photo_url !== failedPhoto ? (
               <Image
                 src={agent.photo_url}
+                onError={() => setFailedPhoto(agent.photo_url)}
                 alt={agent.name}
                 fill
                 unoptimized
@@ -112,9 +114,7 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
                   ? 'bg-gold-50 text-gold-900 border-gold-300'
                   : 'bg-navy-50 text-navy-900 border-navy-200'
               }`}>
-                {agent.id === DEFAULT_AGENT.id ? 'ทีมที่ปรึกษา' : (agent.rank === 'แอดมิน' || agent.title === 'แอดมิน')
-                  ? '🛡️ ยศ: แอดมิน (Admin)'
-                  : '👔 ยศ: นายหน้า (Agent)'}
+                {agent.id === DEFAULT_AGENT.id ? 'ทีมที่ปรึกษา' : (agent.title || agent.rank || 'นายหน้า')}
               </span>
             </div>
           </div>

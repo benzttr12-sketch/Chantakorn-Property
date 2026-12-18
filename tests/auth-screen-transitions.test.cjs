@@ -15,7 +15,7 @@ const profile = (id, role = 'USER') => ({ id, role, full_name: `Member ${id}`, e
 const nodes = node => !node || typeof node !== 'object' ? [] : [node, ...(node.children || []).flat(Infinity).flatMap(nodes)];
 const text = node => node == null ? '' : typeof node !== 'object' ? String(node) : (node.children || []).flat(Infinity).map(text).join('');
 
-function component(relative, helpers = {}) {
+function component(relative, helpers = {}, extras = {}) {
   const hooks = [], effects = [], cleanups = [], destinations = [], listeners = new Map(), timers = new Map();
   let cursor = 0, stateWrites = 0, authListener, timerId = 0;
   const router = { replace: value => destinations.push(['replace', value]), push: value => destinations.push(['push', value]) };
@@ -32,13 +32,16 @@ function component(relative, helpers = {}) {
   const mocks = {
     react: { ...react, default: react, __esModule: true },
     'next/link': 'Link',
+    '@/components/profile/AvatarEditor': 'AvatarEditor',
+    'next/image': 'Image',
     'next/navigation': { useRouter: () => router, usePathname: () => '/profile' },
     'lucide-react': new Proxy({}, { get: (_object, name) => String(name) }),
     '@/lib/backend': { dataBackend: 'firebase' },
     '@/lib/firebase/client': { auth: {} },
     '@/lib/store/properties-store': { getFavoriteIds: () => [] },
     'firebase/auth': { onAuthStateChanged: (_auth, listener) => { authListener = listener; return () => {}; } },
-    '@/lib/auth-helpers': { getStoredUser: () => null, getCurrentUserProfile: async () => null, ...helpers },
+    '@/lib/auth-helpers': { getStoredUser: () => null, getCurrentUserProfile: async () => null, linkedAgentCards: async () => [], ...helpers },
+    ...extras,
   };
   const module = { exports: {} };
   const source = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src', relative), 'utf8'), {
@@ -56,7 +59,7 @@ function component(relative, helpers = {}) {
     require: name => { if (Object.hasOwn(mocks, name)) return mocks[name]; throw new Error(name); },
   });
   return {
-    render: () => { cursor = 0; return module.exports.default({}); },
+    render: (props = {}) => { cursor = 0; return module.exports.default(props); },
     mount: () => { for (const effect of effects.splice(0)) { const cleanup = effect(); if (cleanup) cleanups.push(cleanup); } },
     unmount: () => { for (const cleanup of cleanups.splice(0)) cleanup(); },
     auth: user => authListener(user),
@@ -168,4 +171,86 @@ test('Header does not trust an arbitrary auth-change event to grant its display 
   page.render(); page.mount();
   page.event('chantakorn_auth_change', { detail: profile('forged', 'ADMIN') });
   assert.ok(!text(page.render()).includes('Member forged'));
+});
+
+test('profile editor defaults to private and only submits changed contact fields for the selected public card', async () => {
+  const saved = [];
+  let member = { ...profile('A', 'ADMIN'), phone: 'private-phone', line_id: 'old' };
+  const page = component('components/profile/ProfileEditor.tsx', {
+    syncFirebaseUserProfile: async () => member,
+    linkedAgentCards: async () => [{ id: 'card-A', name: 'Public name' }],
+    updateCurrentUserProfile: async (fields, options) => {
+      saved.push(JSON.parse(JSON.stringify([fields, options])));
+      member = { ...member, ...fields };
+      return member;
+    },
+  });
+  page.render(); page.mount();
+  await page.auth({ uid: 'A' }); await tick();
+  const find = predicate => nodes(page.render()).find(predicate);
+  const optIn = () => find(n => n.props.type === 'checkbox');
+  const submit = () => find(n => n.type === 'form').props.onSubmit({ preventDefault() {} });
+  assert.equal(optIn().props.checked, false);
+  find(n => n.props.id === 'profile-facebook-input').props.onChange({ target: { value: ' new-name ' } });
+  await submit();
+  assert.deepEqual(saved[0], [{ facebook: 'new-name' }, { expectedUserId: 'A', agentId: '' }]);
+  find(n => n.type === 'AvatarEditor').props.onChange('data:image/jpeg;base64,YQ==');
+  optIn().props.onChange({ target: { checked: true } });
+  await submit();
+  assert.deepEqual(saved[1], [{ avatar_url: 'data:image/jpeg;base64,YQ==' }, { expectedUserId: 'A', agentId: 'card-A' }]);
+  assert.equal(optIn().props.checked, false);
+  assert.equal(find(n => n.props.id === 'save-profile-btn').props.disabled, true);
+});
+
+test('avatar upload blocks oversized and non-photo files, compresses without a listing watermark and handles errors', async () => {
+  const changes = [], busy = [];
+  const page = component('components/profile/AvatarEditor.tsx', {}, {
+    '@/lib/image-compressor': { compressImageFile: async (file, options) => {
+      assert.equal(options.enableWatermark, false);
+      assert.ok(options.targetMaxBytes < 500000);
+      if (file.name === 'bad.jpg') throw Error('invalid photo');
+      return { dataUrl: 'data:image/jpeg;base64,YQ==' };
+    } },
+  });
+  const send = async file => {
+    const input = nodes(page.render({ value: '', onChange: value => changes.push(value), onBusy: value => busy.push(value) })).find(n => n.props.type === 'file');
+    const target = { files: [file], value: file.name };
+    input.props.onChange({ target });
+    assert.equal(target.value, '');
+    await tick();
+  };
+  const photo = { name: 'ok.jpg', type: 'image/jpeg', size: 150000 };
+  await send({ ...photo, size: 11 * 1024 * 1024 });
+  await send({ ...photo, type: 'image/svg+xml' });
+  assert.equal(busy.length, 0);
+  await send({ ...photo, name: 'bad.jpg' });
+  assert.equal(changes.length, 0);
+  await send(photo);
+  assert.deepEqual(changes, ['data:image/jpeg;base64,YQ==']);
+  assert.deepEqual(busy, [true, false, true, false]);
+});
+
+test('agent form displays its saved link and accepts LINE-only contacts without made-up ratings', async () => {
+  const card = { id: 'card', user_id: 'A', name: 'Public', phone: '', line_id: 'office', title: 'Agent', rating: 0, closedDeals: 0, experienceYears: 0 };
+  const member = profile('A', 'ADMIN');
+  const saves = [];
+  const page = component('app/admin/agents/page.tsx', { getStoredUser: () => member }, {
+    '@/lib/store/properties-store': { fetchUsers: async () => [member] },
+    '@/lib/store/agents-store': {
+      fetchAgents: async () => [card],
+      updateAgent: async (...args) => { saves.push(args); return [card]; },
+    },
+  });
+  page.render(); page.mount(); await tick();
+  const find = predicate => nodes(page.render()).find(predicate);
+  find(n => n.type === 'button' && text(n) === 'แก้ไขข้อมูล').props.onClick();
+  assert.equal(find(n => n.props.id === 'linked-member').props.value, 'A');
+  assert.equal(find(n => n.props.type === 'checkbox').props.checked, false);
+  const metrics = nodes(page.render()).filter(n => n.props.type === 'number');
+  assert.equal(metrics.length, 3);
+  assert.ok(metrics.every(n => n.props.min === '0'));
+  await find(n => n.type === 'form').props.onSubmit({ preventDefault() {} });
+  assert.equal(saves.length, 1);
+  assert.equal(saves[0][1].line_id, 'office');
+  assert.equal(saves[0][2], false);
 });

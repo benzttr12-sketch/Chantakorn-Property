@@ -28,7 +28,7 @@ import {
   addUser, 
   deleteUser 
 } from '@/lib/store/properties-store';
-import { updateAgent } from '@/lib/store/agents-store';
+import { fetchAgents, updateAgent } from '@/lib/store/agents-store';
 import { logSystemActivity } from '@/lib/store/activity-store';
 import { ExtendedAgent } from '@/data/agents';
 
@@ -84,9 +84,9 @@ export default function AdminUsersPage() {
     try {
       const updated = await updateUserProfile(editingUser.id, {
         full_name: editFullName.trim(),
-        phone: editPhone.trim() || undefined,
-        line_id: editLineId.trim() || undefined,
-        facebook: editFacebook.trim() || undefined,
+        phone: editPhone.trim(),
+        line_id: editLineId.trim(),
+        facebook: editFacebook.trim(),
       });
 
       setUsers(updated);
@@ -107,7 +107,7 @@ export default function AdminUsersPage() {
       phone: user.phone || '',
       line_id: user.line_id || '',
       facebook: user.facebook || '',
-      email: user.email || '',
+      email: '',
       photo_url: user.avatar_url || '',
       bio: user.bio || `พร้อมดูแลและให้คำปรึกษาการซื้อ-ขาย-เช่า-ขายฝาก อสังหาริมทรัพย์ในหาดใหญ่และสงขลาอย่างมืออาชีพ`,
       specialty: 'บ้านเดี่ยว, คอนโด, ทาวน์โฮม, ที่ดิน',
@@ -120,6 +120,11 @@ export default function AdminUsersPage() {
 
     setError('');
     try {
+      const cards = await fetchAgents();
+      if (cards.some(card => card.user_id === user.id || card.id === newAgent.id)) {
+        setError('สมาชิกคนนี้มีบัตรแล้ว กรุณาแก้ไขในหน้านายหน้าแนะนำ');
+        return;
+      }
       await updateAgent(newAgent.id, newAgent);
       triggerNotification(`เพิ่ม "${user.full_name}" เป็นนายหน้าแนะนำบนหน้าเว็บแล้ว`);
     } catch (failure) {
