@@ -133,6 +133,8 @@ export interface Inquiry {
     subdistrict?: string;
     expected_price: number;
     land_size?: number;
+    /** Older inquiries accepted rai or square wah without recording which unit. */
+    land_size_unit?: 'sq_wah';
     usable_area?: number;
     photos_count?: number;
     photos?: string[];

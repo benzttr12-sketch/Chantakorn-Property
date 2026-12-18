@@ -46,6 +46,7 @@ import {
   fetchUsers 
 } from '@/lib/store/properties-store';
 import { consignmentDraft } from '@/lib/inquiry-listing';
+import { formatQuantity, landLabel } from '@/lib/consignment-input';
 import { listingImages } from '@/lib/inquiry-media';
 import { getAgents } from '@/lib/store/agents-store';
 import { fetchStaffApi } from '@/lib/staff-api';
@@ -2127,9 +2128,9 @@ function PropertyEditor() {
                 onChange={(e) => setLandSize(e.target.value)}
                 className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs font-semibold text-navy-950"
               />
-              {Number(landSize) > 0 && (
+              {Number(landSize) > 0 && Number(landSize) <= 1e9 && (
                 <div className="text-[10px] text-gray-500 mt-1 font-medium">
-                  ≈ {Number(landSize) * 4} ตร.ม. {Number(landSize) >= 400 && `(${ (Number(landSize) / 400).toFixed(2) } ไร่)`}
+                  {landLabel(Number(landSize))} · {formatQuantity(Number(landSize) * 4)} ตร.ม.
                 </div>
               )}
             </div>

@@ -64,6 +64,7 @@ async function editor(existing, backend = 'firebase', catalogAgents = [{ id: sta
     '@/lib/store/agents-store': { getAgents: () => [] },
     '@/lib/staff-api': { fetchStaffApi: async () => Response.json({}) },
     '@/lib/inquiry-listing': load('lib/inquiry-listing.ts'),
+    '@/lib/consignment-input': load('lib/consignment-input.ts'),
     '@/lib/inquiry-media': require('./load-ts.cjs')({
       '@/lib/firebase/client': { db: null },
       'firebase/firestore': {},

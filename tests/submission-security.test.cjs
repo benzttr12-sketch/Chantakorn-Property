@@ -572,3 +572,59 @@ test('exact persisted legacy photos can migrate without rejecting unrelated edit
   assert.ok(h.sizes[0]<1048576);
   assert.ok(migrated.cover_image.startsWith('https://'));
 });
+
+test('submitted dimensions match the saved inquiry, receipt, owner notification and listing draft', async () => {
+  const h = submissionHarness();
+  const body = consignment({ phone: '๐๘๙-๐๐๐-๐๐๐๐', message: 'รายละเอียดส่วนตัว', consignment_details: {
+    property_type: 'land', province: 'สงขลา', district: 'หาดใหญ่', subdistrict: 'ควนลัง',
+    expected_price: 6900000, land_size: 795.25, land_size_unit: 'sq_wah', usable_area: 180.5, photos: [], photos_count: 0,
+  } });
+  const response = await h.api.POST(request(body));
+  assert.equal(response.status, 201);
+  const receipt = (await response.json()).inquiry;
+  const stored = h.db.read('inquiries/' + body.id);
+  assert.equal(stored.phone, '089-000-0000');
+  assert.deepEqual(receipt.consignment_details, body.consignment_details);
+  assert.deepEqual(plain(stored.consignment_details), body.consignment_details);
+  const notice = h.sends[0][1];
+  const { photos, photos_count, ...measurements } = body.consignment_details;
+  assert.deepEqual(plain(notice.consignment_details), measurements);
+  const draft = h.load('lib/inquiry-listing.ts').consignmentDraft(stored);
+  assert.equal(draft.land.squareWah, 795.25);
+  assert.equal(draft.area, 180.5);
+  assert.doesNotMatch(draft.post, /รายละเอียดส่วนตัว|089-000-0000/);
+  const owner = 'U' + '1'.repeat(32);
+  const pushes = [];
+  const { sendLineNotification } = loader({
+    '@/lib/server-auth': {}, '@/lib/firestore-rest': { getFirestoreDocument: async () => Response.json({}, { status: 404 }) },
+  }, {
+    process: { env: { LINE_CHANNEL_ACCESS_TOKEN: 'test-token', LINE_TARGET_USER_ID: owner } },
+    fetch: async (_url, init) => { pushes.push(JSON.parse(init.body)); return Response.json({}); },
+  })('lib/line-notify-service.ts');
+  await sendLineNotification(request({}), notice, { [owner]: randomUUID() });
+  assert.equal(pushes.length, 1);
+  for (const message of pushes[0].messages) {
+    const rendered = JSON.stringify(message);
+    assert.match(rendered, /ต\.ควนลัง อ\.หาดใหญ่ จ\.สงขลา/);
+    assert.match(rendered, /1 ไร่ 3 งาน 95\.25 ตร\.ว\./);
+    assert.match(rendered, /180\.5 ตร\.ม\./);
+    assert.match(rendered, /6,900,000/);
+  }
+  await sendLineNotification(request({}), inquiry(), { [owner]: randomUUID() });
+  assert.doesNotMatch(JSON.stringify(pushes[1].messages), /หาดใหญ่|จ\.สงขลา/);
+});
+
+test('invalid units, malformed prices and missing tagged area never persist or notify', async () => {
+  const h = submissionHarness();
+  for (const patch of [
+    { land_size: 1, land_size_unit: 'rai' }, { land_size_unit: 'sq_wah' },
+    ...[0, -1, 1.55555, 1e9 + 1, null, '795'].map(land_size => ({ land_size, land_size_unit: 'sq_wah' })),
+    { expected_price: 0 }, { expected_price: 6.9 }, { usable_area: null }, { usable_area: 0 }, { usable_area: 0.12345 },
+  ]) {
+    const body = consignment();
+    Object.assign(body.consignment_details, patch);
+    assert.equal((await h.api.POST(request(body))).status, 400);
+  }
+  assert.equal(h.db.documents('inquiries').length, 0);
+  assert.equal(h.sends.length, 0);
+});

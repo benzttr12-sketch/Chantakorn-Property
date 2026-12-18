@@ -1,4 +1,5 @@
-import { formatPrice, formatPropertyCode, DEFAULT_OFFICIAL_LINE_URL } from '@/lib/utils';
+import { formatPrice, formatPropertyCode, DEFAULT_OFFICIAL_LINE_URL, getPropertyTypeName } from '@/lib/utils';
+import { areaSummary, locationLabel } from '@/lib/consignment-input';
 import { propertyUrl } from '@/lib/property-link';
 import { Property, PropertyCardProps } from '@/lib/types';
 
@@ -96,6 +97,10 @@ export function generateConsignmentLineMessage(data: {
   line_id?: string;
   property_type?: string;
   expected_price?: number;
+  land_size?: number;
+  land_size_unit?: 'sq_wah';
+  usable_area?: number;
+  subdistrict?: string;
   district?: string;
   province?: string;
   description?: string;
@@ -103,14 +108,14 @@ export function generateConsignmentLineMessage(data: {
   const priceFormatted = data.expected_price
     ? new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB', maximumFractionDigits: 0 }).format(data.expected_price)
     : 'ตามตกลง';
-
+  const measurements = areaSummary(data);
   return `🔔 มีข้อมูลฝากขายอสังหาริมทรัพย์ใหม่จากเว็บไซต์ Chantakorn Property!
 ----------------------------------
 👤 ผู้ติดต่อ: ${data.name || 'ลูกค้า'}
 📞 เบอร์โทรศัพท์: ${data.phone || '-'}
 💬 LINE ID: ${data.line_id || '-'}
-🏠 ประเภททรัพย์: ${data.property_type || 'อสังหาริมทรัพย์'}
-📍 ทำเล: ${data.district || 'หาดใหญ่'} ${data.province || 'จ.สงขลา'}
+🏠 ประเภททรัพย์: ${getPropertyTypeName(data.property_type || '')}
+📍 ทำเล: ${locationLabel(data)}${measurements ? '\n📐 ' + measurements : ''}
 💰 ราคาที่ต้องการ: ${priceFormatted}
 📝 รายละเอียด: ${data.description || '-'}
 ----------------------------------

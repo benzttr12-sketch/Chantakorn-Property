@@ -46,6 +46,7 @@ import {
 import { fetchAdminCatalog, fetchInquiries } from '@/lib/store/properties-store';
 import { Property, Inquiry } from '@/lib/types';
 import { formatPrice, getPropertyTypeName, formatLineUrl } from '@/lib/utils';
+import { areaSummary, locationLabel } from '@/lib/consignment-input';
 import { propertyHref } from '@/components/properties/property-link';
 import {
   generateLocalSocialPost,
@@ -807,14 +808,19 @@ function AutomationContent() {
                 {selectedInquiry.consignment_details && (
                   <div className="pt-2 mt-2 border-t border-gray-100 flex flex-wrap gap-2 text-[11px]">
                     <span className="bg-gray-100 px-2 py-0.5 rounded-md font-semibold">
-                      ประเภท: {selectedInquiry.consignment_details.property_type || '-'}
+                      ประเภท: {getPropertyTypeName(selectedInquiry.consignment_details.property_type)}
                     </span>
                     <span className="bg-gray-100 px-2 py-0.5 rounded-md font-semibold">
-                      ทำเล: {selectedInquiry.consignment_details.district || '-'}
+                      ทำเล: {locationLabel(selectedInquiry.consignment_details)}
                     </span>
+                    {areaSummary(selectedInquiry.consignment_details) && (
+                      <span className="bg-gray-100 px-2 py-0.5 rounded-md font-semibold">
+                        {areaSummary(selectedInquiry.consignment_details)}
+                      </span>
+                    )}
                     {selectedInquiry.consignment_details.expected_price > 0 && (
                       <span className="bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded-md font-bold">
-                        งบประมาณ: {formatPrice(selectedInquiry.consignment_details.expected_price)} บาท
+                        ราคาที่ต้องการขาย {formatPrice(selectedInquiry.consignment_details.expected_price)}
                       </span>
                     )}
                   </div>
