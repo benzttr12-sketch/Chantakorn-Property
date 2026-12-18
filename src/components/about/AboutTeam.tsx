@@ -14,9 +14,9 @@ function AdvisorCard({ agent, compact }: { agent: ExtendedAgent; compact: boolea
   const hasDirectContact = Boolean(telephone || agent.line_id.trim() || agent.facebook?.trim());
 
   return (
-    <article className={`flex min-w-0 flex-col rounded-2xl border border-slate-200/80 bg-white shadow-xs ${compact ? 'p-4' : 'p-5 sm:p-6'}`}>
+    <article className={`flex min-w-0 flex-col rounded-3xl border border-slate-200 bg-white shadow-xs transition-shadow hover:shadow-md ${compact ? 'p-4' : 'p-5 sm:p-6'}`}>
       <div className="flex min-w-0 items-start gap-4">
-        <div className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-navy-50 text-navy-700 ${compact ? 'size-14' : 'size-20'}`}>
+        <div className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-navy-50 text-navy-700 ${compact ? 'size-16' : 'size-24'}`}>
           {agent.photo_url && agent.photo_url !== failedPhotoUrl ? (
             <Image
               src={agent.photo_url}
@@ -31,7 +31,7 @@ function AdvisorCard({ agent, compact }: { agent: ExtendedAgent; compact: boolea
           ) : <UserRound className="h-7 w-7" aria-hidden="true" />}
         </div>
         <div className="min-w-0 pt-1">
-          <p className="text-[11px] font-medium text-gold-700">ที่ปรึกษาอสังหาริมทรัพย์</p>
+          <p className="break-words text-xs font-medium text-gold-700">{agent.title || 'ที่ปรึกษาอสังหาริมทรัพย์'}</p>
           <h3 className="mt-2 break-words text-base font-bold leading-relaxed text-navy-950">{agent.name}</h3>
           {agent.zone && (
             <p className="mt-2 flex items-start gap-1 text-xs leading-relaxed text-slate-600">

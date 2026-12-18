@@ -62,6 +62,15 @@ function load({ role = 'ADMIN', verified = true, readError = false, current = tr
       };
       if (name === 'firebase/firestore') return {
         doc: (_db, collection, id) => ({ collection, id }),
+        runTransaction: async (_db, body) => {
+          const writes = [];
+          await body({
+            get: async () => ({ exists: () => !!state.card, data: () => state.card }),
+            update: (ref, patch) => writes.push([ref, patch]),
+          });
+          if (state.transactionError) throw state.transactionError;
+          state.committed = writes;
+        },
         getDocFromServer: async () => {
           state.reads++;
           const snapshotFields = { ...fields };
@@ -468,4 +477,40 @@ test('Auth profile updates keep the captured User and reject a replacement while
   assert.equal(replacement.displayName, 'Current account');
   assert.equal(api.getStoredUser(), null);
   assert.equal(state.events.length, notifications);
+});
+
+test('profile edits only update changed fields on the explicitly linked public card', async () => {
+  const { api, state, auth } = load();
+  state.card = { user_id: auth.currentUser.uid, phone: 'business', name: 'Business name' };
+  const options = { expectedUserId: auth.currentUser.uid, agentId: 'linked' };
+  await api.updateCurrentUserProfile({ avatar_url: 'data:image/jpeg;base64,YQ==', line_id: '', role: 'USER', email: 'private' }, options);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.committed[0])), [
+    { collection: 'agents', id: 'linked' }, { photo_url: 'data:image/jpeg;base64,YQ==', line_id: '' },
+  ]);
+  assert.equal(state.committed[1][0].collection, 'profiles');
+  assert.equal(state.committed[1][0].id, options.expectedUserId);
+  assert.equal('role' in state.committed[1][1], false);
+  assert.equal('email' in state.committed[1][1], false);
+});
+
+test('an unlinked, removed, or changed account cannot be updated through a stale form', async () => {
+  const { api, state, auth } = load();
+  const options = { expectedUserId: auth.currentUser.uid, agentId: 'linked' };
+  for (const card of [undefined, { user_id: 'different-user' }]) {
+    state.card = card;
+    await assert.rejects(api.updateCurrentUserProfile({ phone: '1234' }, options));
+  }
+  await assert.rejects(api.updateCurrentUserProfile({ full_name: 'Other' }, { expectedUserId: 'different-user' }));
+  assert.equal(state.committed, undefined);
+  assert.equal(state.writes.length, 0);
+  const member = load({ role: 'USER' });
+  member.state.card = { user_id: options.expectedUserId };
+  await assert.rejects(member.api.updateCurrentUserProfile({ full_name: 'Name' }, options));
+  assert.equal(member.state.committed, undefined);
+});
+
+test('an explicitly removed avatar stays empty after reloading an account with a provider photo', async () => {
+  const { api, auth } = load();
+  auth.currentUser.photoURL = 'https://example.invalid/provider.jpg';
+  assert.equal((await api.getCurrentUserProfile()).avatar_url, '');
 });

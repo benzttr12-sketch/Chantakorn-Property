@@ -23,6 +23,17 @@ function load({ backend = 'firebase', configured = true, rows = [], profiles = [
       return { empty: records.length === 0, docs: records.map(record => ({ id: record.id, data: () => ({ ...record }) })) };
     },
     async setDoc(reference, value) { state.writes.push({ action: 'save', reference, value }); if (state.writeWait) await state.writeWait; if (state.writeError) throw state.writeError; },
+    writeBatch() {
+      const pending = [];
+      return {
+        set(reference, value) { pending.push({ action: 'save', reference, value }); },
+        update(reference, value) { pending.push({ action: 'update', reference, value }); },
+        async commit() {
+          if (state.writeError) throw state.writeError;
+          state.writes.push(...pending);
+        },
+      };
+    },
     async deleteDoc(reference) { state.writes.push({ action: 'delete', reference }); if (state.writeError) throw state.writeError; },
   };
   function moduleAt(relative) {
@@ -109,20 +120,58 @@ test('read failures remain failures even when a previous confirmed cache exists'
   assert.equal(store.getAgents()[0].name, agent.name);
 });
 
-test('profile projection uses real profile fields without writes or invented photos, ratings, experience or deals', async () => {
-  const profile = { id: 'real-member', full_name: 'Actual member', email: 'member@example.invalid', role: 'AGENT' };
+test('private reads leave the public card unchanged and importing is an explicit draft', async () => {
+  const profile = { id: 'real-member', full_name: 'Actual member', email: 'member@example.invalid', role: 'AGENT', phone: '' };
   const { properties, store, state } = load({ profiles: [profile], rows: [{ ...agent, user_id: profile.id }] });
   await store.fetchAgents();
+  const events = state.events.length;
   await properties.fetchUsers();
-  const projected = store.getAgents()[0];
+  const saved = store.getAgents()[0];
+  assert.equal(saved.name, agent.name);
+  assert.equal(saved.phone, agent.phone);
+  assert.equal(state.events.length, events);
+  const projected = store.agentFromMember(saved, profile);
   assert.equal(projected.user_id, profile.id);
   assert.equal(projected.name, profile.full_name);
   assert.equal(projected.photo_url, '');
-  assert.equal(projected.phone, agent.phone);
+  assert.equal(projected.phone, '');
+  assert.equal(projected.email, '');
   assert.equal(projected.rating, 0);
   assert.equal(projected.experienceYears, 0);
   assert.equal(projected.closedDeals, 0);
+  assert.equal(store.getAgents()[0].name, agent.name);
   assert.equal(state.writes.length, 0);
+});
+
+test('switching members never transfers a previous portrait, contact or sales history', () => {
+  const { store } = load();
+  const next = store.agentFromMember({ ...agent, user_id: 'a', photo_url: 'photo-a', email: 'a@example.invalid', rating: 5, closedDeals: 31, bio: 'A' },
+    { id: 'b', role: 'AGENT', full_name: 'B' });
+  assert.equal(next.id, agent.id);
+  assert.equal(next.user_id, 'b');
+  for (const key of ['photo_url', 'phone', 'bio', 'email']) assert.equal(next[key], '');
+  assert.equal(next.rating, 0);
+  assert.equal(next.closedDeals, 0);
+});
+
+test('opt-in card and profile writes succeed together and never grant roles or edit login email', async () => {
+  const { store, state } = load({ rows: [{ ...agent, user_id: 'u' }] });
+  await store.fetchAgents();
+  state.writeError = new Error('permission-denied');
+  await assert.rejects(store.updateAgent(agent.id, { name: 'Updated' }, true), /permission-denied/);
+  assert.equal(store.getAgents()[0].name, agent.name);
+  assert.equal(state.writes.length, 0);
+  state.writeError = null;
+  await store.updateAgent(agent.id, { name: 'Updated', photo_url: 'photo', phone: '' }, true);
+  assert.equal(state.writes.length, 2);
+  assert.equal(state.writes[0].reference.name, 'agents');
+  const profile = state.writes[1];
+  assert.equal(profile.reference.name, 'profiles');
+  assert.equal(profile.reference.id, 'u');
+  assert.equal(profile.value.full_name, 'Updated');
+  assert.equal(profile.value.avatar_url, 'photo');
+  assert.equal(profile.value.phone, '');
+  assert.equal('email' in profile.value || 'role' in profile.value, false);
 });
 
 test('member reads do not create unsaved featured agents or resurrect a deleted agent', async () => {

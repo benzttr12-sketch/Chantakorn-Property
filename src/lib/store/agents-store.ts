@@ -4,7 +4,7 @@ import type { ExtendedAgent } from '@/data/agents';
 import type { UserProfile } from '@/lib/types';
 import { db } from '@/lib/firebase/client';
 import { dataBackend } from '@/lib/backend';
-import { collection, getDocs, doc, setDoc, deleteDoc } from 'firebase/firestore';
+import { collection, getDocs, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 
 const LOCAL_KEY = 'chantakorn_featured_agents_v1';
 let inMemoryAgents: ExtendedAgent[] = [];
@@ -45,11 +45,25 @@ function localWrite(agents: ExtendedAgent[]) {
   window.localStorage.setItem(LOCAL_KEY, JSON.stringify(agents));
 }
 
-async function persistAgent(agent: ExtendedAgent) {
+async function persistAgent(agent: ExtendedAgent, syncProfile: boolean) {
   requireConnection();
   validate(agent);
   if (dataBackend === 'firebase') {
-    await setDoc(doc(db!, 'agents', agent.id), clone(agent), { merge: true });
+    const card = doc(db!, 'agents', agent.id);
+    if (!syncProfile) {
+      await setDoc(card, clone(agent), { merge: true });
+      return;
+    }
+    if (!agent.user_id || agent.user_id.includes('/')) throw new Error('กรุณาเลือกบัญชีที่เชื่อมโยง');
+    // If the member was removed or permissions changed, neither record is changed.
+    const batch = writeBatch(db!);
+    batch.set(card, clone(agent), { merge: true });
+    batch.update(doc(db!, 'profiles', agent.user_id), {
+      full_name: agent.name, phone: agent.phone, line_id: agent.line_id,
+      facebook: agent.facebook || '', avatar_url: agent.photo_url, bio: agent.bio,
+      updated_at: new Date().toISOString(),
+    });
+    await batch.commit();
   }
 }
 
@@ -72,27 +86,21 @@ export async function fetchAgents(): Promise<ExtendedAgent[]> {
   return getAgents();
 }
 
-/** Reflect real profile fields in the current view. Reading profiles never writes agents. */
-export function syncAgentsFromUsers(users: UserProfile[]): ExtendedAgent[] {
-  if (!Array.isArray(users)) return getAgents();
-  const next = getAgents();
-  for (const user of users) {
-    if (!['ADMIN', 'AGENT'].includes(user.role)) continue;
-    const index = next.findIndex(agent => agent.user_id === user.id || agent.id === user.id || agent.id === `agent-${user.id}` || (!!user.email && agent.email.toLowerCase() === user.email.toLowerCase()));
-    // A member becomes featured only after an explicit successful agent save.
-    // In particular, reading members must not recreate a deleted featured agent.
-    if (index < 0) continue;
-    const old = next[index];
-    const updated = normalize({ ...old, user_id: user.id, name: user.full_name || old.name,
-      phone: user.phone ?? old.phone, email: user.email ?? old.email, line_id: user.line_id ?? old.line_id,
-      facebook: user.facebook ?? old.facebook, photo_url: user.avatar_url ?? old.photo_url, bio: user.bio ?? old.bio,
-      rank: user.role === 'ADMIN' ? 'แอดมิน' : 'นายหน้า' });
-    next[index] = updated;
-  }
-  return publish(next);
+/** Build an unsaved draft. Moving to a different member must not carry over
+ * the previous person's photo, contact details or performance figures. */
+export function agentFromMember(agent: ExtendedAgent, member: UserProfile): ExtendedAgent {
+  const same = agent.user_id === member.id;
+  return normalize({
+    ...(same ? agent : { id: agent.id, languages: ['ไทย'] }),
+    user_id: member.id, name: member.full_name, phone: member.phone || '',
+    line_id: member.line_id || '', facebook: member.facebook || '',
+    photo_url: member.avatar_url || '', bio: member.bio || '',
+    rank: member.role === 'ADMIN' ? 'แอดมิน' : 'นายหน้า',
+    title: same ? agent.title : 'ที่ปรึกษาอสังหาริมทรัพย์',
+  });
 }
 
-export async function updateAgent(agentId: string, updatedFields: Partial<ExtendedAgent>): Promise<ExtendedAgent[]> {
+export async function updateAgent(agentId: string, updatedFields: Partial<ExtendedAgent>, syncProfile = false): Promise<ExtendedAgent[]> {
   const current = getAgents();
   const index = current.findIndex(agent => agent.id === agentId);
   const updated = normalize({ ...(index >= 0 ? current[index] : {}), ...updatedFields, id: agentId });
@@ -100,8 +108,10 @@ export async function updateAgent(agentId: string, updatedFields: Partial<Extend
   const next = [...current];
   if (index >= 0) next[index] = updated;
   else next.push(updated);
-  if (dataBackend === 'local') localWrite(next);
-  else await persistAgent(updated);
+  if (dataBackend === 'local') {
+    if (syncProfile) throw new Error('การบันทึกพร้อมโปรไฟล์ต้องเชื่อมต่อระบบสมาชิก');
+    localWrite(next);
+  } else await persistAgent(updated, syncProfile);
   return publish(next);
 }
 

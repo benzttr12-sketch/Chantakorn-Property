@@ -32,13 +32,14 @@ function component(relative, helpers = {}) {
   const mocks = {
     react: { ...react, default: react, __esModule: true },
     'next/link': 'Link',
+    '@/components/profile/AvatarEditor': 'AvatarEditor',
     'next/navigation': { useRouter: () => router, usePathname: () => '/profile' },
     'lucide-react': new Proxy({}, { get: (_object, name) => String(name) }),
     '@/lib/backend': { dataBackend: 'firebase' },
     '@/lib/firebase/client': { auth: {} },
     '@/lib/store/properties-store': { getFavoriteIds: () => [] },
     'firebase/auth': { onAuthStateChanged: (_auth, listener) => { authListener = listener; return () => {}; } },
-    '@/lib/auth-helpers': { getStoredUser: () => null, getCurrentUserProfile: async () => null, ...helpers },
+    '@/lib/auth-helpers': { getStoredUser: () => null, getCurrentUserProfile: async () => null, linkedAgentCards: async () => [], ...helpers },
   };
   const module = { exports: {} };
   const source = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src', relative), 'utf8'), {
