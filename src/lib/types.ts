@@ -110,6 +110,7 @@ export interface PropertyCardProps {
   landSize: number;
   usableArea: number;
   featured?: boolean;
+  imagePriority?: boolean;
   video_url?: string;
   slug: string;
   createdAt?: string;
