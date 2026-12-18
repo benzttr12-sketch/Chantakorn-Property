@@ -55,7 +55,7 @@ export default function AdminAgentsPage() {
     fetchAgents().then(setAgents).catch(() => setError('โหลดบัตรนายหน้าไม่ได้ กรุณาลองใหม่')).finally(() => setLoading(false));
     fetchUsers().then(setUsers).catch(() => { setUsers([]); setMemberError(true); });
   }
-  useEffect(refresh, []);
+  useEffect(() => { refresh(); }, []);
 
   function openCard(agent?: ExtendedAgent) {
     setIsCreating(!agent);
@@ -398,13 +398,13 @@ export default function AdminAgentsPage() {
               </div>
 
               </fieldset>
-              {canSync && <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+              {linked && canSync && <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
                 <input type="checkbox" disabled={busy} checked={syncLinkedProfile} onChange={e => setSyncLinkedProfile(e.target.checked)} className="mt-1 size-4 shrink-0" />
                 <span>อัปเดตโปรไฟล์ของ {linked.full_name} ด้วย
                   <span className="mt-1 block text-xs leading-5 text-slate-600">แทนที่ชื่อ รูป โทรศัพท์ LINE Facebook และคำแนะนำตัว รวมถึงช่องที่เว้นว่าง สิทธิ์และอีเมลเข้าสู่ระบบจะคงเดิม</span>
                 </span>
               </label>}
-              {error && <p role="alert" className="break-words rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>
+              {error && <p role="alert" className="break-words rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
               <div className="pt-4 border-t border-slate-100 flex items-center justify-end space-x-3">
                 <button
                   type="button"

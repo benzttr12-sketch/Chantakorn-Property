@@ -20,7 +20,10 @@ export default function AvatarEditor({ value, onChange, onBusy, disabled, allowL
   const [error, setError] = useState('');
   const [failed, setFailed] = useState('');
   const [dragging, setDragging] = useState(false);
-  useEffect(() => () => { revision.current++; }, []);
+  useEffect(() => {
+    const pending = revision;
+    return () => { pending.current++; };
+  }, []);
 
   async function choose(file?: File) {
     if (!file || disabled || busy) return;

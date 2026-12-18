@@ -36,7 +36,8 @@ export default function ProfileEditor({ isAdminView = false }: ProfileEditorProp
       return;
     }
     const unsubscribe = onAuthStateChanged(auth, async user => {
-      const current = ++request.current;
+      const current = request.current + 1;
+      request.current = current;
       setUserProfile(null);
       setDraft({});
       setCards([]);
@@ -65,7 +66,8 @@ export default function ProfileEditor({ isAdminView = false }: ProfileEditorProp
         if (current === request.current) setLoading(false);
       }
     });
-    return () => { request.current++; unsubscribe(); };
+    const session = request;
+    return () => { session.current++; unsubscribe(); };
   }, []);
 
   if (loading) return <p role="status" className="py-20 text-center text-sm text-slate-500">กำลังโหลดโปรไฟล์…</p>;
