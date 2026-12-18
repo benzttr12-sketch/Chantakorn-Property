@@ -22,6 +22,7 @@ import { fetchInquiries, updateInquiryStatus } from '@/lib/store/properties-stor
 import { logSystemActivity } from '@/lib/store/activity-store';
 import { Inquiry } from '@/lib/types';
 import InquiryPhotos from '@/components/admin/InquiryPhotos';
+import { arabicDigits, areaSummary, formatQuantity, landLabel, locationLabel } from '@/lib/consignment-input';
 import { formatThaiDate, formatPropertyCode, getPropertyTypeName } from '@/lib/utils';
 
 type InquiryFilter = 'all' | Inquiry['status'];
@@ -120,7 +121,8 @@ function InquiriesContent() {
     .filter((inquiry) => {
       if (statusFilter !== 'all' && inquiry.status !== statusFilter) return false;
       if (typeFilter !== 'all' && inquiry.inquiry_type !== typeFilter) return false;
-      const query = searchQuery.trim().toLowerCase();
+      const query = arabicDigits(searchQuery).toLowerCase();
+      const details = inquiry.consignment_details;
       if (!query) return true;
       return [
         inquiry.name,
@@ -128,8 +130,15 @@ function InquiriesContent() {
         inquiry.line_id,
         inquiry.property_title,
         inquiry.message,
+        details?.property_type,
+        details && getPropertyTypeName(details.property_type),
+        details && locationLabel(details),
+        details && areaSummary(details),
+        details?.land_size?.toString(),
+        details?.expected_price?.toString(),
+        details && formatQuantity(details.expected_price),
         inquiry.property_id ? formatPropertyCode(inquiry.property_id) : '',
-      ].some((value) => value?.toLowerCase().includes(query));
+      ].some((value) => value && arabicDigits(value).toLowerCase().includes(query));
     })
     .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
   const hasFilters = statusFilter !== 'all' || typeFilter !== 'all' || searchQuery.trim() !== '';
@@ -187,12 +196,12 @@ function InquiriesContent() {
         <div className="flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
             <label htmlFor="admin-inquiry-search" className="sr-only">
-              ค้นหาลูกค้า เบอร์โทร LINE หรือรหัสทรัพย์
+              ค้นหาลูกค้า เบอร์โทร LINE รหัสทรัพย์ ทำเล ราคา หรือเนื้อที่
             </label>
             <input
               id="admin-inquiry-search"
               type="search"
-              placeholder="ค้นหาลูกค้า เบอร์โทร LINE หรือรหัสทรัพย์"
+              placeholder="ค้นหาลูกค้า เบอร์โทร LINE รหัสทรัพย์ ทำเล ราคา หรือเนื้อที่"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
               className="min-h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-3 text-base text-navy-950 focus:outline-hidden focus:ring-2 focus:ring-gold-400"
@@ -367,8 +376,7 @@ function InquiriesContent() {
                       <div>
                         <dt className="mb-1 text-xs text-slate-500">ทำเล</dt>
                         <dd className="break-words font-medium text-navy-950">
-                          {inquiry.consignment_details.district} ·{' '}
-                          {inquiry.consignment_details.province}
+                          {locationLabel(inquiry.consignment_details)}
                         </dd>
                       </div>
                       <div>
@@ -386,6 +394,28 @@ function InquiriesContent() {
                           {inquiry.consignment_details.photos_count || 0} ภาพ
                         </dd>
                       </div>
+                      {!!inquiry.consignment_details.land_size && (
+                        <div>
+                          <dt className="mb-1 text-xs text-slate-500">เนื้อที่ดิน</dt>
+                          <dd className="font-medium text-navy-950">
+                            {inquiry.consignment_details.land_size_unit === 'sq_wah' &&
+                              inquiry.consignment_details.land_size > 0 && inquiry.consignment_details.land_size <= 1e9 ? (
+                              <>
+                                {landLabel(inquiry.consignment_details.land_size)}
+                                <span className="block text-xs text-slate-600">รวม {formatQuantity(inquiry.consignment_details.land_size)} ตร.ว.</span>
+                              </>
+                            ) : (
+                              <span className="text-amber-800">{inquiry.consignment_details.land_size} (ไม่ระบุหน่วย โปรดตรวจสอบก่อนโพสต์)</span>
+                            )}
+                          </dd>
+                        </div>
+                      )}
+                      {!!inquiry.consignment_details.usable_area && (
+                        <div>
+                          <dt className="mb-1 text-xs text-slate-500">พื้นที่ใช้สอย</dt>
+                          <dd className="font-medium text-navy-950">{formatQuantity(inquiry.consignment_details.usable_area)} ตร.ม.</dd>
+                        </div>
+                      )}
                     </dl>
                   )}
                   <InquiryPhotos inquiry={inquiry} />

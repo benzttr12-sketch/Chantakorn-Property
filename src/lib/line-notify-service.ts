@@ -3,6 +3,8 @@ import { requireStaff } from '@/lib/server-auth';
 import { getFirestoreDocument, patchFirestoreDocument, listFirestoreDocuments } from '@/lib/firestore-rest';
 import { getLinePropertyImageUrl } from '@/lib/line-property-image';
 import { formatPropertyCode } from '@/lib/format-code';
+import { areaSummary, locationLabel } from '@/lib/consignment-input';
+import { getPropertyTypeName } from '@/lib/utils';
 
 const OFFICIAL_LINE_OA_URL = 'https://lin.ee/NMSe28T3';
 const DEFAULT_PHONE = '081-604-0097';
@@ -143,7 +145,8 @@ export async function sendLineNotification(req: Request, body: Record<string, an
       const priceText = consignment_details?.expected_price
         ? new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB', maximumFractionDigits: 0 }).format(consignment_details.expected_price)
         : 'ตามตกลง';
-
+      const location = locationLabel(consignment_details || {});
+      const measurements = areaSummary(consignment_details || {});
       shareTitle = isConsignment ? `ฝากขายทรัพย์ใหม่: ${name}` : `ข้อความสอบถามใหม่จากคุณ: ${name}`;
 
       messageText = `🔔 มีข้อมูล${isConsignment ? 'ฝากขายอสังหาริมทรัพย์' : 'ติดต่อสอบถาม'}ใหม่เข้ามา!
@@ -151,8 +154,8 @@ export async function sendLineNotification(req: Request, body: Record<string, an
 👤 ผู้ติดต่อ: ${name || 'ไม่ระบุชื่อ'}
 📞 โทร: ${phone || '-'}
 💬 LINE ID: ${line_id || '-'}
-🏠 ประเภท: ${consignment_details?.property_type || 'อสังหาริมทรัพย์'}
-📍 ทำเล: ${consignment_details?.district || 'หาดใหญ่-สงขลา'} ${consignment_details?.province || 'จ.สงขลา'}
+🏠 ประเภท: ${getPropertyTypeName(consignment_details?.property_type || '')}
+📍 ทำเล: ${location}${measurements ? '\n📐 ' + measurements : ''}
 💰 ราคาที่ต้องการ: ${priceText}
 📝 รายละเอียด: ${message || '-'}
 ----------------------------------
@@ -207,7 +210,8 @@ LINE Official Account: ${OFFICIAL_LINE_OA_URL}`;
                   },
                   {
                     type: "text",
-                    text: `📍 พื้นที่: ${consignment_details?.district || 'หาดใหญ่'} จ.สงขลา`,
+                    text: `📍 ทำเล: ${location}${measurements ? '\n📐 ' + measurements : ''}`,
+                    wrap: true,
                     size: "xs",
                     color: "#666666"
                   }

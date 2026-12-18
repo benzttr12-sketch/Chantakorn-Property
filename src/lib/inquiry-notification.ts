@@ -24,7 +24,11 @@ export async function notifySavedInquiry(id: string, requestUrl: string) {
   const { consignment_details: details, name, phone, line_id, message, inquiry_type } = payload;
   const response = await sendLineNotification(new Request(requestUrl), {
     name, phone, line_id, message, inquiry_type,
-    ...(details ? { consignment_details: { property_type: details.property_type, district: details.district, province: details.province, expected_price: details.expected_price } } : {}),
+    ...(details ? { consignment_details: {
+      property_type: details.property_type, district: details.district, province: details.province,
+      subdistrict: details.subdistrict, expected_price: details.expected_price,
+      land_size: details.land_size, land_size_unit: details.land_size_unit, usable_area: details.usable_area,
+    } } : {}),
   }, keys);
   const result = await response.json();
   await ref.update({ line_notice_state: response.ok && result.isRealSent ? 'accepted' : response.ok ? 'disabled' : 'failed' });
