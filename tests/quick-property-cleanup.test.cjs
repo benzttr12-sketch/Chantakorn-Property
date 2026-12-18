@@ -273,6 +273,7 @@ test('property cards try real gallery photos and show a neutral placeholder if n
     '@/lib/utils': { formatPrice: String, formatThaiNumber: String, formatPropertyCode: String, getPropertyStatusBadge: () => ({ text: 'ขาย', bgClass: '', textClass: '' }) },
     '@/lib/store/properties-store': { getFavoriteIds: () => [] },
     '@/lib/store/compare-store': { getCompareIds: () => [] },
+    '@/lib/consignment-input': load('lib/consignment-input.ts'),
     '@/components/properties/SendToLineButton': 'SendToLineButton',
   };
   const card = component('components/properties/PropertyCard.tsx', mocks, props);

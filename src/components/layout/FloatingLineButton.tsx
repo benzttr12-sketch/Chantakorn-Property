@@ -34,11 +34,12 @@ export default function FloatingLineButton() {
     };
   }, []);
 
-  // The homepage keeps LINE in the mobile navigation and above the desktop hero.
+  // On the homepage the full dock needs a wide side gutter to clear the search
+  // and listing controls. Narrower layouts have LINE in the header or bottom nav.
   if (isHome && (showingHero || hasComparison)) return null;
 
   return (
-    <aside aria-label="ช่องทางติดต่อ LINE" data-compare-active={hasComparison} className={`mobile-line-dock fixed right-5 z-40 ${isHome ? 'hidden md:block' : ''}`}>
+    <aside aria-label="ช่องทางติดต่อ LINE" data-compare-active={hasComparison} className={`mobile-line-dock fixed right-5 z-40 ${isHome ? 'hidden min-[106rem]:block' : ''}`}>
       <a
         href={DEFAULT_OFFICIAL_LINE_URL}
         target="_blank"
