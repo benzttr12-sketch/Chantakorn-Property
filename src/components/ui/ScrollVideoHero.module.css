@@ -3,9 +3,11 @@
   isolation: isolate;
   display: grid;
   align-items: center;
-  min-height: clamp(28rem, 56svh, 38rem);
+  min-height: clamp(29rem, 52svh, 33.75rem);
   overflow: clip;
-  background: #0b2029;
+  background:
+    radial-gradient(ellipse at 34% 105%, #153e48, transparent 64%),
+    #072431;
 }
 
 .media {
@@ -92,7 +94,7 @@
 .play {
   position: absolute;
   right: max(2rem, (100% - 76rem) / 2);
-  bottom: 7rem;
+  bottom: 7.25rem;
   display: inline-flex;
   gap: .55rem;
   min-height: 2.875rem;
@@ -112,7 +114,44 @@
 .play:hover { background: #0b2334; }
 .stage .play:focus-visible { outline: 3px solid #ffe1a3; outline-offset: 4px; }
 
-@media (max-width: 767px) {
+/* Offset brass arch frames the photo and the video in the same crop. */
+@media (min-width: 900px) {
+  .stage {
+    --inset: calc(50% - min(3.5vw, 3rem));
+    --curve: clamp(10rem, 17vw, 19rem);
+  }
+
+  .stage::before {
+    content: '';
+    position: absolute;
+    inset: -1.125rem -2px -1px calc(var(--inset) - 1.125rem);
+    border: 1px solid rgb(233 198 134 / 65%);
+    border-top-left-radius: calc(var(--curve) + 1.125rem);
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  .stage::after {
+    content: '';
+    position: absolute;
+    inset: 0 55% 0 0;
+    pointer-events: none;
+    z-index: -1;
+    background: repeating-radial-gradient(ellipse 85% 95% at 0 100%, transparent 0 21px, rgb(235 205 147 / 14%) 22px 22.5px, transparent 23px 32px);
+    mask-image: linear-gradient(65deg, #000, transparent 52%);
+  }
+
+  .media {
+    left: var(--inset);
+    border-top-left-radius: var(--curve);
+  }
+
+  .media::after {
+    background: linear-gradient(0deg, rgb(2 19 25 / 45%), transparent 44%);
+  }
+}
+
+@media (max-width: 899px) {
   .play { top: 1rem; right: 1rem; bottom: auto; padding: .5rem; }
   .play span { display: none; }
 }
@@ -120,11 +159,11 @@
 @media (max-width: 639px) {
   .stage {
     align-items: end;
-    min-height: clamp(21rem, 47svh, 27rem);
+    min-height: clamp(23rem, 48svh, 28rem);
   }
 
   .media::after {
-    background: linear-gradient(0deg, rgb(3 16 25 / 96%), rgb(3 16 25 / 55%) 56%, transparent 95%),
+    background: linear-gradient(0deg, rgb(3 16 25 / 96%), rgb(3 16 25 / 66%) 56%, transparent 95%),
       linear-gradient(90deg, rgb(3 16 25 / 48%), transparent 85%);
   }
 
