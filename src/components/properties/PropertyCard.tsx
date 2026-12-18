@@ -27,6 +27,7 @@ export default function PropertyCard({
   landSize,
   usableArea,
   featured = false,
+  imagePriority = featured,
   video_url,
   slug,
   facingDirection,
@@ -96,7 +97,7 @@ export default function PropertyCard({
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
               className="property-card-image object-cover"
               onError={() => setFailedImages(previous => previous.includes(displayImage) ? previous : [...previous, displayImage])}
-              priority={featured}
+              priority={imagePriority}
             />
           ) : (
             <span className="flex h-full flex-col items-center justify-center gap-3 bg-slate-100 px-4 text-sm text-slate-500">

@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Building, Home, Trees, Store, RotateCcw } from 'lucide-react';
+import { ArrowRight, ChevronDown, Building, Home, Trees, Store, RotateCcw } from 'lucide-react';
 import PropertyCard from '@/components/properties/PropertyCard';
 import { Property } from '@/lib/types';
 import { fetchProperties } from '@/lib/store/properties-store';
 
-const FEATURED_LIMIT = 3;
+const INITIAL_COUNT = 9;
+const MORE_COUNT = 6;
 
 const FILTER_TABS = [
   { id: 'all', label: 'ทั้งหมด', icon: null },
@@ -17,7 +18,7 @@ const FILTER_TABS = [
   { id: 'commercial', label: 'อาคารพาณิชย์', icon: Store },
 ];
 
-function FeaturedCard({ property }: { property: Property }) {
+function FeaturedCard({ property, index }: { property: Property; index: number }) {
   return (
     <PropertyCard
       id={property.id}
@@ -35,6 +36,7 @@ function FeaturedCard({ property }: { property: Property }) {
       landSize={property.land_size}
       usableArea={property.usable_area}
       featured={property.featured}
+      imagePriority={index < 3 && property.featured}
       video_url={property.video_url}
       slug={property.slug}
       createdAt={property.created_at}
@@ -46,6 +48,8 @@ function FeaturedCard({ property }: { property: Property }) {
 export default function FeaturedProperties() {
   const [allProperties, setAllProperties] = useState<Property[]>([]);
   const [activeCategory, setActiveCategory] = useState('all');
+  const [visibleLimit, setVisibleLimit] = useState(INITIAL_COUNT);
+  const gridRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -68,6 +72,18 @@ export default function FeaturedProperties() {
     return () => { active = false; };
   }, [loadAttempt]);
 
+  function selectCategory(category: string) {
+    if (category === activeCategory) return;
+    setActiveCategory(category);
+    setVisibleLimit(INITIAL_COUNT);
+  }
+
+  useEffect(() => {
+    if (visibleLimit <= INITIAL_COUNT) return;
+    // Keep keyboard navigation on the first newly revealed listing.
+    gridRef.current?.children[visibleLimit - MORE_COUNT]?.querySelector('a')?.focus();
+  }, [visibleLimit]);
+
   const categoryCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const property of allProperties) {
@@ -77,14 +93,16 @@ export default function FeaturedProperties() {
     return counts;
   }, [allProperties]);
 
-  const displayedProperties = useMemo(() => {
+  const orderedProperties = useMemo(() => {
     const filtered = activeCategory === 'all'
       ? allProperties
       : allProperties.filter(property => property.property_type === activeCategory);
-    return [...filtered.filter(property => property.featured), ...filtered.filter(property => !property.featured)].slice(0, FEATURED_LIMIT);
+    return [...filtered.filter(property => property.featured), ...filtered.filter(property => !property.featured)];
   }, [allProperties, activeCategory]);
 
-  const totalMatches = categoryCounts.get(activeCategory) || 0;
+  const displayedProperties = orderedProperties.slice(0, visibleLimit);
+  const totalMatches = orderedProperties.length;
+  const nextCount = Math.min(MORE_COUNT, totalMatches - displayedProperties.length);
   const activeLabel = FILTER_TABS.find(tab => tab.id === activeCategory)?.label || 'ทั้งหมด';
 
   return (
@@ -109,7 +127,7 @@ export default function FeaturedProperties() {
                 type="button"
                 aria-pressed={isActive}
                 aria-controls="home-property-results"
-                onClick={() => setActiveCategory(tab.id)}
+                onClick={() => selectCategory(tab.id)}
                 className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-gold-500 focus-visible:ring-offset-2 sm:text-sm ${isActive ? 'border-navy-950 bg-navy-950 text-[#efe3cb] shadow-sm' : 'border-[#e4ded1] bg-white/75 text-slate-600 hover:border-gold-300 hover:text-navy-950'}`}
               >
                 {Icon && <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
@@ -124,7 +142,7 @@ export default function FeaturedProperties() {
 
         <div id="home-property-results" aria-busy={loading}>
           <p role="status" aria-live="polite" className="mb-4 text-xs leading-relaxed text-slate-600">
-            {loading ? 'กำลังโหลดรายการทรัพย์…' : error ? 'ยังโหลดรายการทรัพย์ไม่ได้' : `${activeLabel} · ${totalMatches} รายการ${totalMatches > FEATURED_LIMIT ? ` · แสดง ${FEATURED_LIMIT} รายการ` : ''}`}
+            {loading ? 'กำลังโหลดรายการทรัพย์…' : error ? 'ยังโหลดรายการทรัพย์ไม่ได้' : `${activeLabel} · ${nextCount ? `แสดง ${displayedProperties.length} จาก ${totalMatches}` : totalMatches} รายการ`}
           </p>
           {loading ? (
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
@@ -143,7 +161,7 @@ export default function FeaturedProperties() {
               <h3 className="text-lg font-bold text-navy-950">{activeCategory === 'all' ? 'ยังไม่มีรายการทรัพย์ที่เปิดเผยแพร่' : `ยังไม่มี${activeLabel}ในขณะนี้`}</h3>
               <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-slate-500">{activeCategory === 'all' ? 'คุณสามารถสอบถามทำเลและประเภททรัพย์ที่สนใจกับทีมงานได้' : 'ลองดูประเภทอื่น หรือกลับไปดูรายการทั้งหมดที่มีอยู่'}</p>
               {activeCategory !== 'all' ? (
-                <button type="button" onClick={() => setActiveCategory('all')} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-navy-950 px-5 py-2.5 text-sm font-semibold text-gold-300 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-gold-500 focus-visible:ring-offset-2">
+                <button type="button" onClick={() => selectCategory('all')} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-navy-950 px-5 py-2.5 text-sm font-semibold text-gold-300 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-gold-500 focus-visible:ring-offset-2">
                   ดูรายการทั้งหมด<ArrowRight aria-hidden="true" className="h-4 w-4" />
                 </button>
               ) : (
@@ -151,9 +169,26 @@ export default function FeaturedProperties() {
               )}
             </div>
           ) : (
-            <div key={activeCategory} className="home-results-enter grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
-              {displayedProperties.map(property => <FeaturedCard key={property.id} property={property} />)}
-            </div>
+            <>
+              <div ref={gridRef} key={activeCategory} className="home-results-enter grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+                {displayedProperties.map((property, index) => (
+                  <FeaturedCard key={property.id} property={property} index={index} />
+                ))}
+              </div>
+              {nextCount > 0 && (
+                <div className="mt-7 flex justify-center [overflow-anchor:none]">
+                  <button
+                    type="button"
+                    aria-controls="home-property-results"
+                    onClick={() => setVisibleLimit(limit => limit + MORE_COUNT)}
+                    className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-navy-950 bg-navy-950 px-7 py-3 text-sm font-semibold text-white transition-colors hover:bg-navy-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold-600 sm:w-auto"
+                  >
+                    ดูทรัพย์เพิ่มอีก {nextCount} รายการ
+                    <ChevronDown aria-hidden="true" className="size-4 text-gold-300" />
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
