@@ -76,6 +76,7 @@ function gallery(initialImages = ['https://test/image-1.jpg', 'https://test/imag
     },
     useRef(initial) { const index = cursor++; if (!(index in hooks)) hooks[index] = { current: initial }; return hooks[index]; },
     useCallback(callback) { cursor++; return callback; },
+    useMemo(factory) { cursor++; return factory(); },
     useEffect(effect, deps) {
       const index = cursor++;
       const previous = hooks[index];
@@ -188,4 +189,48 @@ test('removing gallery photos closes the viewer and never substitutes a stock pr
   assert.match(text(output), /ยังไม่มีภาพทรัพย์/);
   assert.equal(nodes(output).filter(node => node.type === 'img').length, 0);
   assert.equal(app.button('ดูรูปทั้งหมด').props.disabled, true);
+});
+
+test('gallery skips broken originals, preserves the selected image and retries only on demand', () => {
+  const app = gallery(['first.jpg', 'second.jpg', 'third.jpg']);
+  const pictures = output => nodes(output).filter(node => node.type === 'img');
+  app.button('ดูภาพที่ 2').props.onClick(); app.render();
+  app.button('ดูรูปทั้งหมด').props.onClick(); app.render();
+  const brokenThumb = pictures(app.dialog()).find(node => node.props.src === 'first.jpg');
+  brokenThumb.props.onError();
+  brokenThumb.props.onError();
+  let output = app.render();
+  assert.equal(pictures(app.dialog())[0].props.src, 'second.jpg');
+  assert.equal(pictures(output).some(node => node.props.src === 'first.jpg'), false);
+  assert.match(text(output), /โหลดไม่ได้ 1 รูป/);
+  pictures(app.dialog())[0].props.onError();
+  output = app.render();
+  assert.equal(pictures(output)[0].props.src, 'third.jpg');
+  pictures(output)[0].props.onError();
+  app.render(); output = app.render();
+  assert.equal(app.dialog(), undefined);
+  assert.equal(app.document.body.style.overflow, 'auto');
+  assert.equal(pictures(output).length, 0);
+  assert.match(text(output), /โหลดรูปทรัพย์ไม่สำเร็จ/);
+  app.button('ลองโหลดรูปอีกครั้ง').props.onClick();
+  output = app.render();
+  assert.equal(pictures(output)[0].props.src, 'first.jpg');
+  assert.equal(app.button('ลองโหลดรูปอีกครั้ง'), undefined);
+});
+
+test('a broken cover falls back to another photo and failures reset for a new listing', () => {
+  const app = gallery(['a.jpg', 'b.jpg']);
+  const main = () => nodes(app.render()).find(node => node.type === 'img');
+  main().props.onError();
+  assert.equal(main().props.src, 'b.jpg');
+  app.render({ id: 'another-listing' });
+  assert.equal(main().props.src, 'a.jpg');
+});
+
+test('published images bypass the optimizer and the media origin is allowed in the image policy', async () => {
+  const { default: config } = await import('../next.config.mjs');
+  assert.equal(config.images.unoptimized, true);
+  const rules = await config.headers();
+  const csp = rules.find(rule => rule.source === '/:path*').headers.find(h => h.key === 'Content-Security-Policy');
+  assert.match(csp.value, /img-src [^;]*https:\/\/\*\.workers\.dev/);
 });

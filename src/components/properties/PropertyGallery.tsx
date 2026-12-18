@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import { Images, Share2, Heart, ChevronLeft, ChevronRight, X, Check, Film, ZoomIn, ZoomOut } from 'lucide-react';
@@ -12,7 +12,8 @@ interface PropertyGalleryProps { id: string; title: string; images: string[]; vi
 type Gesture = { x: number; y: number; pointerId: number; left: number; top: number; pan: boolean };
 
 export default function PropertyGallery({ id, title, images, videoUrl }: PropertyGalleryProps) {
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [selectedPhoto, setSelectedPhoto] = useState('');
+  const [failedImages, setFailedImages] = useState<string[]>([]);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -27,10 +28,18 @@ export default function PropertyGallery({ id, title, images, videoUrl }: Propert
   const gestureRef = useRef<Gesture | null>(null);
   const swipedRef = useRef(false);
   const shareTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const photoList = (images || []).filter(image => typeof image === 'string' && image.trim());
+  // Track the selection by URL so a failed thumbnail cannot shift the open photo.
+  const photoList = useMemo(() => Array.from(new Set(images || [])).filter(
+    image => typeof image === 'string' && image.trim() && !failedImages.includes(image)
+  ), [images, failedImages]);
   const total = photoList.length;
-  const activeIndex = Math.min(selectedIndex, Math.max(0, total - 1));
+  const activeIndex = Math.max(0, photoList.indexOf(selectedPhoto));
   const photo = photoList[activeIndex];
+
+  function markUnavailable(image: string) {
+    setFailedImages(previous => previous.includes(image) ? previous : [...previous, image]);
+    if (image === photo) setZoomed(false);
+  }
 
   useEffect(() => {
     const update = () => setIsFavorite(getFavoriteIds().includes(id));
@@ -39,17 +48,24 @@ export default function PropertyGallery({ id, title, images, videoUrl }: Propert
     window.addEventListener('storage', update);
     return () => { window.removeEventListener('favorites-updated', update); window.removeEventListener('storage', update); };
   }, [id]);
-  useEffect(() => { setSelectedIndex(0); setZoomed(false); setLightboxOpen(false); }, [id]);
   useEffect(() => {
-    setSelectedIndex(index => Math.min(index, Math.max(0, total - 1)));
+    setSelectedPhoto('');
+    setFailedImages([]);
+    setZoomed(false);
+    setLightboxOpen(false);
+  }, [id]);
+  useEffect(() => {
     if (!total) setLightboxOpen(false);
   }, [total]);
   useEffect(() => () => { if (shareTimerRef.current) clearTimeout(shareTimerRef.current); }, []);
 
   const changeImage = useCallback((delta: number) => {
-    setSelectedIndex(index => wrapImageIndex(index + delta, total));
+    setSelectedPhoto(current => {
+      const index = Math.max(0, photoList.indexOf(current));
+      return photoList[wrapImageIndex(index + delta, total)] || '';
+    });
     setZoomed(false);
-  }, [total]);
+  }, [photoList, total]);
 
   useEffect(() => {
     // Scroll each thumbnail rail without moving the page behind the viewer.
@@ -135,7 +151,7 @@ export default function PropertyGallery({ id, title, images, videoUrl }: Propert
 
   const controls = 'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-gold-400 focus-visible:ring-offset-2';
   const gestures = { onPointerDown: beginGesture, onPointerMove: moveGesture, onPointerUp: endGesture, onPointerCancel: () => { gestureRef.current = null; } };
-  function choosePhoto(index: number) { setSelectedIndex(index); setZoomed(false); }
+  function choosePhoto(index: number) { setSelectedPhoto(photoList[index]); setZoomed(false); }
 
   return (
     <div className="space-y-3" id="property-gallery">
@@ -156,16 +172,22 @@ export default function PropertyGallery({ id, title, images, videoUrl }: Propert
 
       <div {...gestures} style={{ touchAction: 'pan-y' }} className="relative aspect-[16/9] md:aspect-[21/9] w-full rounded-2xl overflow-hidden bg-navy-900 shadow-card group">
         {photo ? <button type="button" className={`absolute inset-0 w-full h-full ${controls}`} aria-label={`เปิดภาพ ${activeIndex + 1} แบบเต็มจอ`} onClick={() => { if (swipedRef.current) { swipedRef.current = false; return; } setLightboxOpen(true); }}>
-          <Image key={photo} src={photo} alt={`${title} - รูปที่ ${activeIndex + 1}`} fill priority sizes="(max-width: 768px) 100vw, 80vw" unoptimized={photo.startsWith('data:')} className="object-cover gallery-image-enter motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-[1.025]" draggable={false} />
-        </button> : <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-slate-300"><Images className="w-10 h-10" /><p className="text-sm">ยังไม่มีภาพทรัพย์</p></div>}
+          <Image key={photo} src={photo} alt={`${title} - รูปที่ ${activeIndex + 1}`} fill priority sizes="(max-width: 768px) 100vw, 80vw" onError={() => markUnavailable(photo)} className="object-cover gallery-image-enter motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-[1.025]" draggable={false} />
+        </button> : <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-slate-300"><Images className="w-10 h-10" /><p className="text-sm">{failedImages.length ? 'โหลดรูปทรัพย์ไม่สำเร็จ' : 'ยังไม่มีภาพทรัพย์'}</p></div>}
         {total > 1 && <>
           <button type="button" data-gallery-control aria-label="ภาพก่อนหน้า" onClick={() => changeImage(-1)} className={`absolute z-10 left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-xs ${controls}`}><ChevronLeft className="w-6 h-6" /></button>
           <button type="button" data-gallery-control aria-label="ภาพถัดไป" onClick={() => changeImage(1)} className={`absolute z-10 right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-xs ${controls}`}><ChevronRight className="w-6 h-6" /></button>
         </>}
         {!!total && <div className="absolute bottom-3 right-3 pointer-events-none px-3 py-1.5 bg-navy-950/80 backdrop-blur-md rounded-lg text-xs font-bold text-white border border-white/10">{activeIndex + 1} / {total}</div>}
       </div>
+      {failedImages.length > 0 && (
+        <div className="flex items-center justify-center gap-2 text-sm text-slate-600">
+          <span role="status">โหลดไม่ได้ {failedImages.length} รูป</span>
+          <button type="button" onClick={() => { setSelectedPhoto(photo || ''); setFailedImages([]); }} className={`underline font-semibold text-navy-900 p-2 ${controls}`}>ลองโหลดรูปอีกครั้ง</button>
+        </div>
+      )}
       {total > 1 && <div ref={thumbnailsRef} className="relative flex gap-2.5 overflow-x-auto py-1 no-scrollbar" aria-label="เลือกภาพทรัพย์">
-        {photoList.map((image, index) => <button type="button" key={`${id}-${index}`} data-photo-index={index} aria-label={`ดูภาพที่ ${index + 1}`} aria-pressed={activeIndex === index} onClick={() => choosePhoto(index)} className={`relative w-24 h-16 sm:w-28 sm:h-20 rounded-xl overflow-hidden shrink-0 ${controls} ${activeIndex === index ? 'ring-2 ring-gold-500 opacity-100' : 'opacity-60 hover:opacity-100'}`}><Image src={image} alt="" fill sizes="112px" unoptimized={image.startsWith('data:')} className="object-cover" /></button>)}
+        {photoList.map((image, index) => <button type="button" key={image} data-photo-index={index} aria-label={`ดูภาพที่ ${index + 1}`} aria-pressed={activeIndex === index} onClick={() => choosePhoto(index)} className={`relative w-24 h-16 sm:w-28 sm:h-20 rounded-xl overflow-hidden shrink-0 ${controls} ${activeIndex === index ? 'ring-2 ring-gold-500 opacity-100' : 'opacity-60 hover:opacity-100'}`}><Image src={image} alt="" fill sizes="112px" onError={() => markUnavailable(image)} className="object-cover" /></button>)}
       </div>}
       {total > 1 && <p className="text-[11px] text-gray-500 sm:hidden">ปัดภาพไปทางซ้ายหรือขวาเพื่อดูรูปถัดไป</p>}
 
@@ -181,7 +203,7 @@ export default function PropertyGallery({ id, title, images, videoUrl }: Propert
           <div className="relative flex-1 min-h-0">
             <div ref={viewportRef} {...gestures} style={{ touchAction: zoomed ? 'none' : 'pan-y' }} className={`absolute inset-0 overflow-auto rounded-2xl ${zoomed ? 'cursor-grab active:cursor-grabbing' : ''}`}>
               <div className="relative" style={{ width: zoomed ? '200%' : '100%', height: zoomed ? '200%' : '100%' }}>
-                <Image key={photo} src={photo} alt={`${title} - รูปที่ ${activeIndex + 1}`} fill unoptimized={photo.startsWith('data:')} className="object-contain gallery-image-enter select-none" draggable={false} />
+                <Image key={photo} src={photo} alt={`${title} - รูปที่ ${activeIndex + 1}`} fill onError={() => markUnavailable(photo)} className="object-contain gallery-image-enter select-none" draggable={false} />
               </div>
             </div>
             {!zoomed && total > 1 && <>
@@ -191,7 +213,7 @@ export default function PropertyGallery({ id, title, images, videoUrl }: Propert
           </div>
           <p className="shrink-0 text-center text-xs text-slate-300">{zoomed ? 'ลากภาพเพื่อดูรายละเอียด · กดปุ่มย่อเพื่อดูภาพเต็ม' : 'ปัดเพื่อเปลี่ยนรูป · ใช้ปุ่มลูกศรบนคีย์บอร์ด · กด Esc เพื่อปิด'}</p>
           {total > 1 && <div ref={viewerThumbnailsRef} className="relative shrink-0 flex gap-2 overflow-x-auto mx-auto max-w-full p-1 no-scrollbar" aria-label="เลือกภาพในตัวดูรูป">
-            {photoList.map((image, index) => <button type="button" key={index} data-photo-index={index} aria-label={`ดูภาพที่ ${index + 1}`} aria-pressed={activeIndex === index} onClick={() => choosePhoto(index)} className={`relative w-16 h-12 sm:w-20 sm:h-14 rounded-lg overflow-hidden shrink-0 ${controls} ${activeIndex === index ? 'ring-2 ring-gold-400' : 'opacity-50 hover:opacity-100'}`}><Image src={image} alt="" fill unoptimized={image.startsWith('data:')} className="object-cover" /></button>)}
+            {photoList.map((image, index) => <button type="button" key={image} data-photo-index={index} aria-label={`ดูภาพที่ ${index + 1}`} aria-pressed={activeIndex === index} onClick={() => choosePhoto(index)} className={`relative w-16 h-12 sm:w-20 sm:h-14 rounded-lg overflow-hidden shrink-0 ${controls} ${activeIndex === index ? 'ring-2 ring-gold-400' : 'opacity-50 hover:opacity-100'}`}><Image src={image} alt="" fill onError={() => markUnavailable(image)} className="object-cover" /></button>)}
           </div>}
         </div>, document.body,
       )}

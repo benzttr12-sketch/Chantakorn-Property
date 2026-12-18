@@ -9,9 +9,6 @@ const normalizedBasePath = cleanBasePath
   ? (cleanBasePath.startsWith('/') ? cleanBasePath : `/${cleanBasePath}`).replace(/\/+$/, '')
   : '';
 
-// Static export has no server runtime, so /_next/image cannot resize there.
-// Server deployments keep the optimizer ON: multi-MB phone photos are resized
-// and re-encoded (WebP/AVIF) before reaching clients.
 const remotePatterns = [
   { protocol: 'https', hostname: 'images.unsplash.com' },
   { protocol: 'https', hostname: 'images.pexels.com' },
@@ -112,7 +109,9 @@ const nextConfig = {
     NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY || '',
   },
   images: {
-    unoptimized: staticExport,
+    // Uploads are compressed before storage. Serve them directly so cards,
+    // thumbnails and fullscreen photos still load if /_next/image returns 402.
+    unoptimized: true,
     remotePatterns,
   },
 };
