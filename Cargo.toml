@@ -8,6 +8,10 @@ autobins = false
 [lib]
 path = "rust/lib.rs"
 
+[[bin]]
+name = "chantakorn"
+path = "rust/main.rs"
+
 [dependencies]
 axum = { version = "0.8", features = ["multipart"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "fs"] }
