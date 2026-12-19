@@ -1,5 +1,5 @@
 use super::*;
-use argon2::{Argon2, PasswordHash, PasswordVerifier, PasswordHasher, password_hash::{SaltString,rand_core::OsRng}};
+use argon2::{Argon2, PasswordHash, PasswordVerifier, PasswordHasher, password_hash::{SaltString}};
 use screens::{page,field};
 #[derive(Clone)]
 pub struct Session{pub token:String,pub id:String,pub expires:i64}
@@ -44,7 +44,7 @@ pub async fn staff(a:&App,h:&HeaderMap,admin:bool)->Res<User>{
 }
 async fn create(a:&App,email:&str,password:String,name:&str,role:&str)->Res<String>{
     if password.len()<10||password.len()>256{return Err(Failure(400,"รหัสผ่านต้องมีอย่างน้อย 10 ตัวอักษร"))}
-    let hash=tokio::task::spawn_blocking(move||Argon2::default().hash_password(password.as_bytes(),&SaltString::generate(&mut OsRng)).map(|p|p.to_string())).await.map_err(|_|DOWN)?.map_err(|_|DOWN)?;
+    let hash=tokio::task::spawn_blocking(move||Argon2::default().hash_password(password.as_bytes(),&SaltString::encode_b64(Uuid::new_v4().as_bytes())?).map(|p|p.to_string())).await.map_err(|_|DOWN)?.map_err(|_|DOWN)?;
     let id=uid();
     a.db()?.execute("INSERT INTO members(id,email,hash,name,role) VALUES(?,?,?,?,?)",params![id,email,hash,name,role]).map_err(|_|CONFLICT)?;
     Ok(id)
@@ -62,8 +62,8 @@ async fn account(OriginalUri(uri):OriginalUri)->Response{
     page(title,html!{section.panel.narrow{h1{(title)}
         form method="post" action=(path){
             @if path=="/register"{(field("name","ชื่อที่แสดง",""))}
-            label{"อีเมล"input type="email" name="email" required autocomplete="email";}
-            @if path!="/forgot-password"{label{"รหัสผ่าน"input type="password" name="password" required maxlength="256" autocomplete=(if path=="/login"{"current-password"}else{"new-password"});}}
+            label{"อีเมล" input type="email" name="email" required autocomplete="email";}
+            @if path!="/forgot-password"{label{"รหัสผ่าน" input type="password" name="password" required maxlength="256" autocomplete=(if path=="/login"{"current-password"}else{"new-password"});}}
             button{(title)}
         }div.links{a href="/login"{"เข้าสู่ระบบ"}a href="/register"{"สมัครสมาชิก"}a href="/forgot-password"{"ลืมรหัสผ่าน"}}
     }})
@@ -73,7 +73,7 @@ async fn sign(State(a):State<App>,OriginalUri(uri):OriginalUri,h:HeaderMap,Form(
     let email=required(val(&f,"email"),254)?.to_lowercase();
     if !email.contains('@'){return Err(INVALID)}
     if path=="/forgot-password"{
-        if a.firebase.is_none(){return Ok(page("กู้บัญชี",html!{p.panel{"บัญชีในเครื่องนี้ต้องให้ผู้ดูแลช่วยกู้คืน "a href="/contact"{"ติดต่อผู้ดูแล"}}}))}
+        if a.firebase.is_none(){return Ok(page("กู้บัญชี",html!{p.panel{"บัญชีในเครื่องนี้ต้องให้ผู้ดูแลช่วยกู้คืน " a href="/contact"{"ติดต่อผู้ดูแล"}}}))}
         let _=firebase(&a,"sendOobCode",json!({"requestType":"PASSWORD_RESET","email":email})).await;
         return Ok(page("กู้บัญชี",html!{p.panel{"หากมีบัญชีนี้ โปรดตรวจสอบอีเมลเพื่อเปลี่ยนรหัสผ่าน"}}))
     }

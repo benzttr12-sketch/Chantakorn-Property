@@ -51,8 +51,8 @@ fn collection(a:&App,k:&str)->Res<Markup>{
         @if k=="agents"{(field("name","ชื่อนายหน้า",s(item,"name")))(field("phone","โทรศัพท์",s(item,"phone")))(field("line_id","LINE",s(item,"line_id")))}
         @else{
             (field("title",match k{"reviews"=>"ผู้รีวิว","settings"=>"หัวข้อข้อมูลติดต่อ","portfolio"=>"ชื่อผลงาน",_=>"ชื่องาน"},s(item,"title")))
-            @if k=="portfolio"{label{"วันที่เสร็จ"input type="date" name="completedOn" required value=(s(item,"completedOn"));}}
-            label.wide{"รายละเอียด"textarea name="description"{(s(item,"description"))}}
+            @if k=="portfolio"{label{"วันที่เสร็จ" input type="date" name="completedOn" required value=(s(item,"completedOn"));}}
+            label.wide{"รายละเอียด" textarea name="description"{(s(item,"description"))}}
         }
         label{input type="checkbox" name="published" checked[item["published"]==true];" "(if k=="work-phases"{"เสร็จแล้ว"}else{"แสดงบนเว็บไซต์"})}
         button{(if s(item,"id").is_empty(){"เพิ่ม"}else{"บันทึก"})}
@@ -68,7 +68,7 @@ async fn dashboard(State(a):State<App>,h:HeaderMap,OriginalUri(uri):OriginalUri,
         "properties"=>editor::properties(&a,&user,&q).await?,
         "properties/new"=>editor::form(&a,&user,&q).await?,
         "inquiries"=>inbox(&a)?,
-        "users" if a.firebase.is_some()=>html!{p.panel{"สิทธิ์บัญชี Firebase จัดการผ่านโปรไฟล์ใน Firestore "a href="https://console.firebase.google.com/"{"เปิด Firebase Console"}}},
+        "users" if a.firebase.is_some()=>html!{p.panel{"สิทธิ์บัญชี Firebase จัดการผ่านโปรไฟล์ใน Firestore " a href="https://console.firebase.google.com/"{"เปิด Firebase Console"}}},
         "users"=>users(&a)?,
         "agents" if a.worker.is_some()=>{let rows=editor::agents(&a,&user).await?;html!{@for p in rows{article.panel{b{(s(&p,"name"))}p{(s(&p,"phone"))" · "(s(&p,"line_id"))}}}}},
         "automation"=>{let items=catalog::all(&a).await?;html!{@for p in items{article.panel{h3{(s(&p,"title"))}textarea rows="6" readonly{(line::caption(&a,&p))}}}}},

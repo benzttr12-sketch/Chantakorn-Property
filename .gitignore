@@ -41,3 +41,9 @@ next-env.d.ts
 *.firestore.enc.manifest.json
 /private-backups/
 wrangler.prod.jsonc
+
+# Rust build output and private application data
+/target/
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.*

@@ -51,7 +51,7 @@ fn filters(f:&Fields)->Markup{
         label{"ทำเลหรือรหัสทรัพย์" input name="searchQuery" placeholder="เช่น คลองหอยโข่ง" value=(val(f,"searchQuery"));}
         (select("status","ต้องการ",&[("sale","ซื้อ"),("rent","เช่า")],val(f,"status"),true))
         (select("type","ประเภททรัพย์",&TYPES,val(f,"type"),true))
-        label{"งบสูงสุด (บาท)"input name="maxPrice" inputmode="numeric" value=(val(f,"maxPrice")) placeholder="ไม่จำกัด";}
+        label{"งบสูงสุด (บาท)" input name="maxPrice" inputmode="numeric" value=(val(f,"maxPrice")) placeholder="ไม่จำกัด";}
         button{"ค้นหาทรัพย์"}
         details.wide{summary{"ตัวกรองเพิ่มเติมและการเรียงลำดับ"}div.grid{
             @for(k,l)in[("province","จังหวัด"),("district","อำเภอ"),("subdistrict","ตำบล"),("minPrice","ราคาต่ำสุด"),("bedrooms","ห้องนอนขั้นต่ำ"),("bathrooms","ห้องน้ำขั้นต่ำ")]{(field(k,l,val(f,k)))}
@@ -77,7 +77,7 @@ fn card(p:&V)->Markup{
     }}
 }
 fn cards(items:&[V])->Markup{
-    html!{@if items.is_empty(){p.panel{"ไม่พบประกาศที่ตรงกับเงื่อนไข "a href="/properties"{"ดูทรัพย์ทั้งหมด"}}} @else{div.cards{@for p in items{(card(p))}}}}
+    html!{@if items.is_empty(){p.panel{"ไม่พบประกาศที่ตรงกับเงื่อนไข " a href="/properties"{"ดูทรัพย์ทั้งหมด"}}} @else{div.cards{@for p in items{(card(p))}}}}
 }
 fn works(a:&App)->Res<Markup>{
     let state=a.doc("portfolio","v1")?;
@@ -96,7 +96,7 @@ async fn browse(State(a):State<App>, OriginalUri(uri):OriginalUri,Query(mut f):Q
         @if home{
             section.hero{
                 video autoplay muted loop playsinline preload="metadata" poster="/images/singhanakhon_land.jpg" aria-hidden="true"{source src="/videos/chantakorn-home-reveal.mp4" type="video/mp4";}
-                div{small{"CHANTAKORN PROPERTY"}h1{"บ้านและที่ดิน"br;em{"หาดใหญ่–สงขลา"}}p{"เลือกซื้อ เช่า หรือฝากขายกับทีมงานในพื้นที่"}a.btn href="/sell"{"ฝากขายกับเรา ↗"}}
+                div{small{"CHANTAKORN PROPERTY"}h1{"บ้านและที่ดิน" br;em{"หาดใหญ่–สงขลา"}}p{"เลือกซื้อ เช่า หรือฝากขายกับทีมงานในพื้นที่"}a.btn href="/sell"{"ฝากขายกับเรา ↗"}}
             }
         }@else{h1{(title)}}
         (filters(&f))
@@ -117,7 +117,7 @@ async fn browse(State(a):State<App>, OriginalUri(uri):OriginalUri,Query(mut f):Q
                     }
                 }
             }
-        }@else{p.panel{"โหลดรายการไม่ได้ในขณะนี้ "a href="/"{"ลองอีกครั้ง"}" หรือโทร 081-604-0097"}}
+        }@else{p.panel{"โหลดรายการไม่ได้ในขณะนี้ " a href="/"{"ลองอีกครั้ง"}" หรือโทร 081-604-0097"}}
         @if home{
             h2{"ผลงานที่ผ่านมา"}(works(&a)?)
             section.panel{div.row{h2{"เครื่องมือคำนวณ"}a href="/land-valuation"{"ค้นหาราคาประเมินสงขลา →"}}(utilities::calc_form(&Fields::new()))}
@@ -182,7 +182,7 @@ async fn detail(a:App,h:HeaderMap,key:&str)->Web{
             @if amount(&p,"land_size")>0.{p{(area::label(amount(&p,"land_size")))}}
             div.row{@for(k,l)in[("favorites","รายการโปรด"),("compare","เปรียบเทียบ")]{form method="post" action=(format!("/{k}")){input type="hidden" name="id" value=(id);button.outline{(if saved(&h,k).contains(&id){"ลบจาก"}else{"+ "})(l)}}}}
             @if !s(&p["agent"],"name").is_empty(){p{(s(&p["agent"],"name"))" "(s(&p["agent"],"phone"))}}
-            a.btn href="tel:0816040097"{"โทร 081-604-0097"}" "a.outline href=(LINE){"LINE"}
+            a.btn href="tel:0816040097"{"โทร 081-604-0097"}" " a.outline href=(LINE){"LINE"}
             h3{"นัดชมทรัพย์"}(leads::form("viewing",id))
         }}
     },Some((&a,&p))))

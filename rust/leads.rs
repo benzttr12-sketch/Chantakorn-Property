@@ -14,13 +14,13 @@ pub fn form(kind:&str,id:&str)->Markup{
                 (field("province","จังหวัด","สงขลา"))(field("district","อำเภอ",""))(field("subdistrict","ตำบล",""))
                 (field("usable_area","พื้นที่ใช้สอย (ตร.ม.)",""))
                 (land_fields(0.))
-                label.wide{"แนบรูปได้ 15 รูป รูปละไม่เกิน 2 MB"input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple;}
+                label.wide{"แนบรูปได้ 15 รูป รูปละไม่เกิน 2 MB" input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple;}
             }
         }
-        label{"ชื่อผู้ติดต่อ"input name="name" required maxlength="120" autocomplete="name";}
-        label{"โทรศัพท์"input name="phone" required autocomplete="tel" type="tel";}
+        label{"ชื่อผู้ติดต่อ" input name="name" required maxlength="120" autocomplete="name";}
+        label{"โทรศัพท์" input name="phone" required autocomplete="tel" type="tel";}
         (field("line_id","LINE ID (ถ้ามี)",""))
-        label{"ข้อความ"textarea name="message" required rows="3" maxlength="4000"{(match kind{"viewing"=>"สนใจนัดชมทรัพย์","consignment_sell"=>"ต้องการฝากขายทรัพย์",_=>""})}}
+        label{"ข้อความ" textarea name="message" required rows="3" maxlength="4000"{(match kind{"viewing"=>"สนใจนัดชมทรัพย์","consignment_sell"=>"ต้องการฝากขายทรัพย์",_=>""})}}
         button{"ส่งข้อมูลให้ทีมงาน"}
     }}
 }

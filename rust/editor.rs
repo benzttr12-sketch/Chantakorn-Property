@@ -40,7 +40,7 @@ pub async fn form(a:&App,u:&User,q:&Fields)->Res<Markup>{
     let number=|key:&str|p[key].as_f64().map(|n|n.to_string()).unwrap_or_default();
     Ok(html!{form.panel.grid method="post" enctype="multipart/form-data" action="/admin/properties/new"{
         input type="hidden" name="id" value=(id);input type="hidden" name="revision" value=(s(&p,"updated_at"));
-        label.wide{"ชื่อประกาศ"input name="title" minlength="5" maxlength="180" required value=(s(&p,"title"));}
+        label.wide{"ชื่อประกาศ" input name="title" minlength="5" maxlength="180" required value=(s(&p,"title"));}
         (field("slug","ชื่อในลิงก์ (เว้นว่างเพื่อสร้างใหม่)",s(&p,"slug")))
         (select("property_type","ประเภท",&TYPES,s(&p,"property_type"),false))
         (select("status","สถานะ",&[("sale","ขาย"),("rent","ให้เช่า")],s(&p,"status"),false))
@@ -51,13 +51,13 @@ pub async fn form(a:&App,u:&User,q:&Fields)->Res<Markup>{
             @let v=number(k);
             (field(k,l,if (k=="latitude"||k=="longitude") && p["coordinates_available"]==false || (k=="usable_area"&&v=="0"){""}else{&v}))
         }
-        label{"นายหน้า"select name="agent_id"{option value=""{"ยังไม่ระบุ"}
+        label{"นายหน้า" select name="agent_id"{option value=""{"ยังไม่ระบุ"}
             @if !s(&p,"agent_id").is_empty()&&!agents.iter().any(|r|r["id"]==p["agent_id"]){option selected value=(s(&p,"agent_id")){"คงนายหน้าปัจจุบัน"}}
             @for agent in &agents{option value=(s(agent,"id")) selected[p["agent_id"]==agent["id"]]{(s(agent,"name"))}}
         }}
-        label.wide{"รายละเอียด"textarea rows="7" name="description"{(s(&p,"description"))}}
-        label.wide{"หมายเหตุภายใน"textarea name="internal_notes"{(s(&p,"internal_notes"))}}
-        label.wide{"เพิ่มภาพ JPG, PNG, WebP ไม่เกิน 2 MB ต่อภาพ"input type="file" name="photos" multiple accept="image/jpeg,image/png,image/webp";}
+        label.wide{"รายละเอียด" textarea rows="7" name="description"{(s(&p,"description"))}}
+        label.wide{"หมายเหตุภายใน" textarea name="internal_notes"{(s(&p,"internal_notes"))}}
+        label.wide{"เพิ่มภาพ JPG, PNG, WebP ไม่เกิน 2 MB ต่อภาพ" input type="file" name="photos" multiple accept="image/jpeg,image/png,image/webp";}
         label{input type="checkbox" name="featured" checked[p["featured"]==true];" ทรัพย์แนะนำ"}
         label{input type="checkbox" name="published" checked[p["published"]==true];" เผยแพร่"}
         button{"บันทึกประกาศ"}
