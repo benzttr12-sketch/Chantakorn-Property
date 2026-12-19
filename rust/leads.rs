@@ -147,10 +147,39 @@ async fn save(a:&App,raw:V,files:Vec<Vec<u8>>)->Res<V>{
     let id=s(&v,"id").to_owned();
     let mut dig=Sha256::new();dig.update(v.to_string());for file in &files{dig.update(Sha256::digest(file))}
     let hash=format!("{:x}",dig.finalize());
-    if let Some(old)=prior(a,&id,&hash)?{return Ok(old)}
+    let old=if firestore::enabled(a){firestore::prior(a,&id,&hash).await?}else{prior(a,&id,&hash)?};
+    if let Some(old)=old{return Ok(old)}
     if !s(&v,"property_id").is_empty(){let p=catalog::one(a,s(&v,"property_id")).await?;v["property_title"]=p["title"].clone()}
-    v["_hash"]=json!(hash);v["created_at"]=json!(stamp());
-    {
+    v["created_at"]=json!(stamp());
+    if firestore::enabled(a){
+        let mut pictures=vec![];
+        {
+            let db=a.db()?;
+            let keys=&v["consignment_details"]["photos"];
+            if keys.as_array().is_some_and(|l|!l.is_empty()){
+                session(&db,&id,s(&raw,"media_token"))?;
+                let ids=photos(&db,&id)?;
+                if json!(ids)!=*keys{return Err(INVALID)}
+                for k in ids {
+                    let bytes=db.query_row("SELECT bytes FROM media WHERE id=? AND private=1",[&k],|r|r.get::<_,Vec<u8>>(0))?;
+                    pictures.push((k,bytes))
+                }
+            }
+        }
+        if !files.is_empty(){
+            if v["inquiry_type"]!="consignment_sell"||!pictures.is_empty(){return Err(INVALID)}
+            for file in files{pictures.push((uid(),file))}
+            v["consignment_details"]["photos"]=json!(pictures.iter().map(|p|&p.0).collect::<Vec<_>>());
+            v["consignment_details"]["photos_count"]=json!(pictures.len());
+        }
+        v["submission_hash"]=json!(hash);
+        firestore::submit(a,&v,&pictures).await?;
+        v.as_object_mut().ok_or(DOWN)?.remove("submission_hash");
+        let mut db=a.db()?;let tx=db.transaction()?;
+        tx.execute("DELETE FROM media WHERE private=1 AND owner=?",[&id])?;
+        tx.execute("DELETE FROM upload_sessions WHERE id=?",[&id])?;tx.commit()?;
+    }else{
+        v["_hash"]=json!(hash);
         let mut db=a.db()?;let tx=db.transaction()?;
         let keys=&v["consignment_details"]["photos"];
         if keys.as_array().is_some_and(|l|!l.is_empty()){
@@ -185,13 +214,14 @@ async fn receive(State(a):State<App>,OriginalUri(uri):OriginalUri,m:Multipart)->
     save(&a,v,files).await?;
     Ok(go("/contact?received=1"))
 }
-async fn contact(OriginalUri(uri):OriginalUri,Query(f):Query<Fields>)->Response{
+async fn contact(State(a):State<App>,OriginalUri(uri):OriginalUri,Query(f):Query<Fields>)->Response{
     let sell=uri.path().starts_with("/sell");
     let title=if sell{"ฝากขายทรัพย์"}else{"ติดต่อเรา"};
     page(title,html!{div.split{section.panel{
         h1{(title)}
         @if val(&f,"received")=="1"{p{"บันทึกคำขอเรียบร้อยแล้ว"}}@else{(form(if sell{"consignment_sell"}else{"inquiry"},""))}
-    }aside.panel{h2{"Chantakorn Property"}p{"คุณฉันทากร (เบนซ์)"}a.btn href="tel:0816040097"{"081-604-0097"}p{a href=(screens::LINE){"LINE @930xzcyi"}}}}})
+    }aside.panel{h2{"Chantakorn Property"}p{"คุณฉันทากร (เบนซ์)"}
+        @for item in a.docs("settings").unwrap_or_default().iter().filter(|i|i["published"]==true){h3{(s(item,"title"))}p{(s(item,"description"))}}a.btn href="tel:0816040097"{"081-604-0097"}p{a href=(screens::LINE){"LINE @930xzcyi"}}}}})
 }
 pub fn routes()->Router<App>{
     Router::new().route("/api/inquiries",post(|State(a):State<App>,Json(v):Json<V>| async move{

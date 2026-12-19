@@ -49,10 +49,13 @@ async fn webhook(State(a):State<App>,h:HeaderMap,bytes:Bytes)->Web{
         let id=required(s(e,"webhookEventId"),120)?;
         let reply=required(s(e,"replyToken"),256)?;
         let text=s(&e["message"],"text").trim();
-        let msg=if text=="ดูทรัพย์" || text=="ค้นหาทรัพย์"{
+        let msg=if matches!(text,"ดูทรัพย์"|"ค้นหาทรัพย์"|"all"){
             let items=catalog::list(&a,&Fields::new(),3).await?.items;
             let mut msg=format!("ทรัพย์ล่าสุด\n{}/properties",a.origin);
             for p in items{msg.push_str("\n\n");msg.push_str(&caption(&a,&p));}msg
+        }else if text=="บริการฝากขาย" || text=="ขายฝาก"{
+            format!("ฝากขายบ้านและที่ดิน ส่งรายละเอียดได้ที่ {}/sell\nบริการขายฝากและปิดหนี้ {}/services\nโทร 081-604-0097",a.origin,a.origin)
+        }else if text=="บทความข่าวสาร"{format!("คำถามที่พบบ่อยและบริการ {}/services",a.origin)
         }else if text.starts_with("CK-")&&safe_id(text){
             match catalog::one(&a,text).await {Ok(p)=>caption(&a,&p),Err(Failure(404,_))=>"ไม่พบรหัสทรัพย์นี้".into(),Err(e)=>return Err(e)}
         }else{format!("Chantakorn Property\nดูทรัพย์ {}/properties\nฝากขาย {}/sell\nประเมินที่ดิน {}/land-valuation\nโทร 081-604-0097",a.origin,a.origin,a.origin)};
@@ -77,12 +80,6 @@ async fn broadcast(State(a):State<App>,h:HeaderMap,Json(body):Json<V>)->Web{
     send(&a,"broadcast",json!({"messages":[{"type":"text","text":msg}]}),Some(key)).await?;
     Ok(Json(json!({"success":true,"deliveryStatus":"accepted"})).into_response())
 }
-async fn recovery(State(a):State<App>,h:HeaderMap,Json(v):Json<V>)->Web{
-    auth::staff(&a,&h,true).await?;
-    if v!=json!({"confirmation":OA}){return Err(INVALID)}
-    // Never repeat one-shot production operations using an independent SQLite marker.
-    Ok((StatusCode::SERVICE_UNAVAILABLE,Json(json!({"success":false,"code":"NOT_READY"}))).into_response())
-}
 async fn health(State(a):State<App>)->Json<V>{Json(status(&a))}
 pub fn routes()->Router<App>{
     Router::new().route("/api/line/webhook",get(health).post(webhook))
@@ -97,6 +94,6 @@ pub fn routes()->Router<App>{
             auth::staff(&a,&h,true).await?;let (p,msg,rev)=preview(&a,val(&q,"propertyId")).await?;
             Ok::<_,Failure>(Json(json!({"success":true,"property":p,"text":msg,"previewRevision":rev,"audience":"all_followers","oa":OA})))
         }).post(broadcast))
-        .route("/api/line/restore-rich-menu",post(recovery)).route("/api/line/transition-rich-menu",post(recovery))
+        .route("/api/line/restore-rich-menu",post(recovery::run)).route("/api/line/transition-rich-menu",post(recovery::run))
         .layer(DefaultBodyLimit::max(512*1024))
 }

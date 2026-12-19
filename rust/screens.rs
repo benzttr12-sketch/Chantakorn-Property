@@ -79,8 +79,8 @@ fn card(p:&V)->Markup{
 fn cards(items:&[V])->Markup{
     html!{@if items.is_empty(){p.panel{"ไม่พบประกาศที่ตรงกับเงื่อนไข " a href="/properties"{"ดูทรัพย์ทั้งหมด"}}} @else{div.cards{@for p in items{(card(p))}}}}
 }
-fn works(a:&App)->Res<Markup>{
-    let state=a.doc("portfolio","v1")?;
+async fn works(a:&App)->Res<Markup>{
+    let state=firestore::portfolio(a,None).await?;
     Ok(html!{div.cards{@for item in state["items"].as_array().into_iter().flatten().filter(|i|i["published"]==true){
         article.panel{small{(s(item,"completedOn"))}h3{(s(item,"title"))}p{(s(item,"description"))}}
     }}})
@@ -119,9 +119,10 @@ async fn browse(State(a):State<App>, OriginalUri(uri):OriginalUri,Query(mut f):Q
             }
         }@else{p.panel{"โหลดรายการไม่ได้ในขณะนี้ " a href="/"{"ลองอีกครั้ง"}" หรือโทร 081-604-0097"}}
         @if home{
-            h2{"ผลงานที่ผ่านมา"}(works(&a)?)
+            h2{"ผลงานที่ผ่านมา"}(works(&a).await.unwrap_or_else(|_|html!{p{"โหลดผลงานไม่ได้ในขณะนี้"}}))
             section.panel{div.row{h2{"เครื่องมือคำนวณ"}a href="/land-valuation"{"ค้นหาราคาประเมินสงขลา →"}}(utilities::calc_form(&Fields::new()))}
-            div.row.panel{h2{"ต้องการให้ช่วยหาทรัพย์?"}a.btn href="/contact"{"คุยกับทีมงาน"}}
+            @for r in a.docs("reviews")?.iter().filter(|r|r["published"]==true).take(6){article.panel{h3{(s(r,"title"))}p{(s(r,"description"))}}}
+            div.row.panel id="booking-section"{h2{"ต้องการให้ช่วยหาทรัพย์?"}a.btn href="/contact"{"คุยกับทีมงาน"}}
         }
     };
     Ok(page(title,content))
@@ -189,9 +190,10 @@ async fn detail(a:App,h:HeaderMap,key:&str)->Web{
 }
 async fn info(State(a):State<App>,OriginalUri(uri):OriginalUri)->Web{
     let (title,body)=match uri.path().trim_end_matches('/'){
-        "/about"=>("เกี่ยวกับเรา",html!{h2{"Chantakorn Property"}p{"เราช่วยเจ้าของทรัพย์และผู้ซื้อในหาดใหญ่และสงขลา ตั้งแต่เตรียมประกาศ คัดเลือกทำเล นัดชม ไปจนถึงประสานงานซื้อขาย"}a.btn href="/portfolio"{"ผลงานของเรา"}}),
-        "/portfolio"=>("ผลงานที่ผ่านมา",works(&a)?),
-        _=>("บริการของเรา",html!{div.cards{@for (t,b,url) in [("ซื้อและเช่า","เลือกบ้าน ที่ดิน คอนโด และทรัพย์ลงทุนตามทำเลและงบประมาณ","/properties"),("ฝากขาย","แจ้งราคา เนื้อที่ และแนบภาพทรัพย์ให้ทีมงานติดต่อกลับ","/sell"),("ขายฝากและปิดหนี้","ติดต่อทีมงานเพื่อพูดคุยเรื่องทรัพย์ เอกสาร และเงื่อนไข","/contact")]{a.card href=(url){article{h2{(t)}p{(b)}b{"ดูรายละเอียด →"}}}}}h2{"คำถามที่พบบ่อย"}(utilities::faq_view())})
+        "/about"=>("เกี่ยวกับเรา",html!{h2{"Chantakorn Property"}p{"เราช่วยเจ้าของทรัพย์และผู้ซื้อในหาดใหญ่และสงขลา ตั้งแต่เตรียมประกาศ คัดเลือกทำเล นัดชม ไปจนถึงประสานงานซื้อขาย"}a.btn href="/portfolio"{"ผลงานของเรา"}
+            @for agent in a.docs("agents")?.iter().filter(|r|r["published"]==true){article.panel{h3{(s(agent,"name"))}p{(s(agent,"phone"))" · "(s(agent,"line_id"))}}}}),
+        "/portfolio"=>("ผลงานที่ผ่านมา",works(&a).await?),
+        _=>("บริการของเรา",html!{div.cards id="consult"{@for (t,b,url) in [("ซื้อและเช่า","เลือกบ้าน ที่ดิน คอนโด และทรัพย์ลงทุนตามทำเลและงบประมาณ","/properties"),("ฝากขาย","แจ้งราคา เนื้อที่ และแนบภาพทรัพย์ให้ทีมงานติดต่อกลับ","/sell"),("ขายฝากและปิดหนี้","ติดต่อทีมงานเพื่อพูดคุยเรื่องทรัพย์ เอกสาร และเงื่อนไข","/contact")]{a.card href=(url){article{h2{(t)}p{(b)}b{"ดูรายละเอียด →"}}}}}h2{"คำถามที่พบบ่อย"}(utilities::faq_view())})
     };
     Ok(page(title,html!{h1{(title)}(body)p{a.outline href=(LINE){"ปรึกษาทีมงานทาง LINE"}}}))
 }

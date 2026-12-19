@@ -146,10 +146,10 @@ async fn market(State(a):State<App>,Json(v):Json<V>)->Web{
     let query=s(&v,"query").trim();
     if query.chars().count()>120{return Err(INVALID)}
     let mut f=Fields::new();f.insert("searchQuery".into(),query.into());f.insert("status".into(),"sale".into());
-    let page=catalog::list(&a,&f,50).await?;
+    let page=catalog::list(&a,&f,30).await?;
     let mut prices:Vec<_>=page.items.iter().filter_map(|p|p["price"].as_f64()).collect();
     prices.sort_by(f64::total_cmp);
-    let answer=if prices.is_empty(){"ไม่พบประกาศขายที่ตรงกับคำค้น".to_string()}else{format!("ประกาศขายที่พบ {} รายการ ราคาเสนอขาย {} ถึง {} บาท ข้อมูลจากประกาศสูงสุด 50 รายการ ไม่ใช่ราคาปิดการขาย",prices.len(),money(prices[0]),money(prices[prices.len()-1]))};
+    let answer=if prices.is_empty(){"ไม่พบประกาศขายที่ตรงกับคำค้น".to_string()}else{format!("ประกาศขายที่พบ {} รายการ ราคาเสนอขาย {} ถึง {} บาท ข้อมูลจากประกาศสูงสุด 30 รายการ ไม่ใช่ราคาปิดการขาย",prices.len(),money(prices[0]),money(prices[prices.len()-1]))};
     Ok(Json(json!({"success":true,"answer":answer,"sources":[{"title":"Chantakorn Property","uri":format!("{}/properties",a.origin)}],"searchQueries":[query],"timestamp":stamp()})).into_response())
 }
 pub fn routes()->Router<App>{
@@ -159,8 +159,12 @@ pub fn routes()->Router<App>{
         .route("/api/ai/faq",get(|Query(q):Query<Fields>|async move{Json(faq(val(&q,"category"),""))})
             .post(|Json(q):Json<V>|async move{Json(faq(s(&q,"category"),s(&q,"customQuestion")))}))
         .route("/api/ai/market-intelligence",post(market))
-        .route("/api/ai/generate-property-description",post(|State(a):State<App>,h:HeaderMap,Json(v):Json<V>|async move{
+        .route("/api/ai/generate-property-description",post(|State(a):State<App>,h:HeaderMap,Json(mut v):Json<V>|async move{
             auth::staff(&a,&h,false).await?;
+            if !v.is_object(){return Err(INVALID)}
+            if v["property_type"].is_null(){v["property_type"]=v["propertyType"].clone()}
+            if v["land_size"].is_null(){v["land_size"]=v["landSize"].clone()}
+            for k in ["price","land_size"]{if let Some(n)=v[k].as_str().and_then(|v|v.parse::<f64>().ok()){v[k]=json!(n)}}
             let headline=format!("{}{} {}",if v["status"]=="rent"{"ให้เช่า"}else{"ขาย"},catalog::kind(&v),catalog::location(&v));
             let price=money(v["price"].as_f64().filter(|n|*n>0.).ok_or(INVALID)?);
             let text=format!("{headline}\n{}\nราคา {price} บาท\nนัดชม 081-604-0097 · LINE @930xzcyi",area::label(catalog::amount(&v,"land_size")));

@@ -24,6 +24,19 @@ jobs:
           restore-keys: rust-${{ runner.os }}-${{ hashFiles('Cargo.toml') }}-
       - run: cargo test --all-targets
       - run: cargo check --release
+      - name: Smoke test the Rust executable
+        run: |
+          cargo build --locked
+          CATALOG=local DATABASE_PATH=:memory: ./target/debug/chantakorn &
+          site=$!
+          trap 'kill "$site"' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:3000/health
+          test "$(curl -sS -o /dev/null -w '%{http_code}' 'http://127.0.0.1:3000/properties/detail/?slug=missing')" = 404
+          curl -fsS http://127.0.0.1:3000/land-valuation/ | grep -q 'ค้นหาราคาประเมิน'
+          google-chrome --headless --disable-gpu --disable-background-networking --window-size=390,844 --screenshot=/tmp/ck-home.png http://127.0.0.1:3000/
+          echo 'START_CK_SCREEN'
+          base64 /tmp/ck-home.png
+          echo 'END_CK_SCREEN'
       - name: Save dependency resolution and formatted sources
         if: always()
         run: |

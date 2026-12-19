@@ -109,3 +109,69 @@ async fn line_verification_and_portfolio(){
     assert_eq!(call(&a,"PUT","/api/portfolio",&state,&admin).await.0,409);
     assert_eq!(call(&a,"POST","/api/line/broadcast","{}",&admin).await.0,403);
 }
+
+#[tokio::test]
+async fn real_http_multipart_and_public_documents(){
+    let a=local();
+    let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr=listener.local_addr().unwrap();
+    let router=app(a.clone());
+    let task=tokio::spawn(async move{axum::serve(listener,router.into_make_service_with_connect_info::<std::net::SocketAddr>()).await.unwrap()});
+    let client=reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+    let mut body=String::new();
+    let id=uid();
+    for (k,v) in [("id",id.as_str()),("name","Test customer"),("phone","0812345678"),("message","ฝากขาย"),("property_type","land"),("expected_price","8.5 ล้าน"),("rai","9"),("ngan","2"),("wah","10"),("province","สงขลา"),("district","คลองหอยโข่ง")]{
+        body.push_str(&format!("--test-boundary\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n"))
+    }
+    body.push_str("--test-boundary--\r\n");
+    let response=client.post(format!("http://{addr}/sell")).header("origin",HOST).header("content-type","multipart/form-data; boundary=test-boundary").body(body).send().await.unwrap();
+    assert_eq!(response.status(),303);
+    let record=a.doc("inquiries",&id).unwrap();
+    assert_eq!(record["consignment_details"]["expected_price"],8500000);
+    assert_eq!(record["consignment_details"]["land_size"].as_f64(),Some(3810.));
+    for path in ["/","/health","/site.css","/favicon.svg","/images/singhanakhon_land.jpg","/videos/chantakorn-home-reveal.mp4"]{
+        let res=client.get(format!("http://{addr}{path}")).send().await.unwrap();
+        assert_eq!(res.status(),200,"{path}");
+    }
+    task.abort();
+}
+#[tokio::test]
+async fn private_upload_can_only_be_bound_once(){
+    use base64::{Engine,engine::general_purpose::STANDARD};
+    let a=local();
+    let id=uid();
+    let (_,result,_)=call(&a,"POST","/api/inquiries/media",&json!({"action":"start","id":id}).to_string(),"").await;
+    let token=serde_json::from_str::<V>(&result).unwrap()["token"].clone();
+    let img=image::RgbImage::new(5,5);
+    let mut file=std::io::Cursor::new(vec![]);
+    img.write_to(&mut file,image::ImageFormat::Png).unwrap();
+    let encoded=STANDARD.encode(file.into_inner());
+    let upload=json!({"action":"upload","id":id,"token":token,"index":0,"photo":format!("data:image/png;base64,{encoded}")});
+    let (status,body,_)=call(&a,"POST","/api/inquiries/media",&upload.to_string(),"").await;
+    assert_eq!(status,200,"{body}");
+    let mid=serde_json::from_str::<V>(&body).unwrap()["mediaId"].as_str().unwrap().to_string();
+    let mut lead=json!({"id":id,"name":"Test","phone":"0812345678","message":"Test","inquiry_type":"consignment_sell","consignment_details":{"expected_price":750000,"property_type":"land","province":"สงขลา","district":"หาดใหญ่","photos":[mid]}});
+    assert_eq!(call(&a,"POST","/api/inquiries",&lead.to_string(),"").await.0,400);
+    lead["media_token"]=token;
+    assert_eq!(call(&a,"POST","/api/inquiries",&lead.to_string(),"").await.0,201);
+    assert_eq!(call(&a,"POST","/api/inquiries/media",&upload.to_string(),"").await.0,400);
+    assert_eq!(call(&a,"GET",&format!("/media/{mid}"),"","").await.0,404);
+    let private=format!("/admin/media/{mid}");
+    assert_eq!(call(&a,"GET",&private,"","").await.0,403);
+    assert_eq!(call(&a,"GET",&private,"",&admin_session(&a)).await.0,200);
+}
+#[tokio::test]
+async fn catalog_cursor_and_legacy_compact_links(){
+    let a=local();
+    for n in 0..26{
+        let mut f=listing();
+        f.insert("slug".into(),format!("example-{n}"));
+        f.insert("price".into(),(2000000+n).to_string());
+        editor::local_save(&a,&f,vec![]).unwrap();
+    }
+    assert_eq!(catalog::all(&a).await.unwrap().len(),26);
+    let mut q=Fields::new();q.insert("sortBy".into(),"price_asc".into());
+    let first=catalog::list(&a,&q,24).await.unwrap();
+    assert_eq!(first.items.len(),24);q.insert("cursor".into(),first.next);
+    let second=catalog::list(&a,&q,24).await.unwrap();assert_eq!(second.items.len(),2);assert_eq!(second.items[0]["price"],2000024);
+}

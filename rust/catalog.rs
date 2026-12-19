@@ -34,6 +34,10 @@ pub async fn json_body(response:reqwest::Response)->Res<V>{
 pub fn clean(a:&App,mut p:V,private:bool)->Res<V>{
     if !safe_id(s(&p,"id")) || !p["price"].is_number() || s(&p,"title").is_empty(){return Err(DOWN)}
     if !private {
+        if a.worker.is_none(){
+            let agent=if safe_id(s(&p,"agent_id")) {a.doc("agents",s(&p,"agent_id")).ok().filter(|v|v["published"]==true)}else{None};
+            p["agent"]=agent.unwrap_or(V::Null);
+        }
         if p["published"]!=true || !p["deleted_at"].is_null(){return Err(MISSING)}
         p.as_object_mut().ok_or(DOWN)?.retain(|k,_| matches!(k.as_str(),
             "id"|"code"|"title"|"slug"|"description"|"price"|"property_type"|"status"|"province"|"district"|"subdistrict"|"address"|"latitude"|"longitude"|"coordinates_available"|"bedrooms"|"bathrooms"|"parking"|"land_size"|"usable_area"|"year_built"|"features"|"furniture"|"images"|"cover_image"|"video_url"|"videos"|"created_at"|"updated_at"|"published"|"featured"|"facing_direction"|"agent"|"agent_id"));
@@ -106,8 +110,8 @@ pub async fn list(a:&App,f:&Fields,limit:usize)->Res<Page>{
 pub async fn all(a:&App)->Res<Vec<V>>{
     let mut q=Fields::new();
     let mut out=vec![];
-    for _ in 0..20{
-        let page=list(a,&q,50).await?;
+    for _ in 0..40{
+        let page=list(a,&q,25).await?;
         out.extend(page.items);
         if page.next.is_empty(){return Ok(out)}
         q.insert("cursor".into(),page.next);

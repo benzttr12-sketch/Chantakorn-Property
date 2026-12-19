@@ -19,6 +19,8 @@ mod admin;
 mod editor;
 mod utilities;
 mod line;
+mod firestore;
+mod recovery;
 
 type Fields = BTreeMap<String,String>;
 type App = Arc<Context>;
@@ -42,7 +44,7 @@ pub struct Context {
     db: Mutex<Connection>, http: reqwest::Client, origin:String, worker:Option<String>,
     sessions:Mutex<HashMap<String,auth::Session>>,
     budgets:Mutex<HashMap<(std::net::IpAddr,u8),(i64,u32,i64,u32)>>,
-    firebase:Option<String>, project:String, database:String,
+    server_token:Option<String>, firebase:Option<String>, project:String, database:String,
     writes:bool, line_token:String, line_secret:String, line_admin:String,
     pictures:tokio::sync::Semaphore,
 }
@@ -72,14 +74,16 @@ impl Context {
         };
         let key=setting("NEXT_PUBLIC_FIREBASE_API_KEY");
         let project=setting("NEXT_PUBLIC_FIREBASE_PROJECT_ID");
-        let database=env::var("FIRESTORE_DATABASE_ID").unwrap_or_else(|_|"(default)".into());
+        let database=env::var("FIRESTORE_DATABASE_ID").unwrap_or_else(|_|if project=="project-d417918c-0e3b-4185-812"{"ai-studio-chantakornproper-360a048e-68fa-490c-b808-4ca065da7f65".into()}else{"(default)".into()});
         if !key.is_empty(){assert!(safe_id(&project) && (database=="(default)"||safe_id(&database)));}
+        let server_token=env::var("FIRESTORE_TOKEN_FILE").ok().filter(|p|!p.is_empty());
+        assert!(server_token.is_none()||!key.is_empty(),"Firestore requires Firebase authentication");
         let db=Connection::open(path).expect("open SQLite");
         db.execute_batch(include_str!("schema.sql")).expect("migrate SQLite");
         Arc::new(Self {db:Mutex::new(db), http:reqwest::Client::builder().redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(10)).build().unwrap(), worker,origin,
             sessions:Mutex::new(HashMap::new()),budgets:Mutex::new(HashMap::new()),
-            firebase:(!key.is_empty()).then_some(key),project,database,
+            server_token,firebase:(!key.is_empty()).then_some(key),project,database,
             writes:setting("ALLOW_WORKER_WRITES")=="1",
             line_token:setting("LINE_CHANNEL_ACCESS_TOKEN"),line_secret:setting("LINE_CHANNEL_SECRET"),line_admin:setting("LINE_TARGET_USER_ID"),
             pictures:tokio::sync::Semaphore::new(2)})
@@ -112,6 +116,7 @@ impl Context {
 }
 async fn guard(State(a):State<App>,req:Request,next:Next)->Web {
     let path=req.uri().path();
+    if path.starts_with("/admin/") && matches!(path,"/admin/valuation"|"/admin/profile"){auth::staff(&a,req.headers(),false).await?;}
     let api=path.starts_with("/api/");
     if !matches!(*req.method(),Method::GET|Method::HEAD) && path!="/api/line/webhook" {
         let origin=req.headers().get("origin").and_then(|h|h.to_str().ok());
@@ -126,7 +131,7 @@ async fn guard(State(a):State<App>,req:Request,next:Next)->Web {
         a.limit(ip,group,m,d)?;
     }
     let mut response=next.run(req).await;
-    if !api && response.status().is_client_error() || !api && response.status().is_server_error() {
+    if !api && (response.status().is_client_error() || response.status().is_server_error()) {
         let code=response.status();
         let bytes=axum::body::to_bytes(response.into_body(),4096).await.unwrap_or_default();
         let error=serde_json::from_slice::<V>(&bytes).unwrap_or_default();

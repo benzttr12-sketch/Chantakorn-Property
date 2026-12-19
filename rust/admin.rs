@@ -2,8 +2,8 @@ use super::*;
 use screens::{field,select,page};
 const MENU:[(&str,&str);11]=[("properties","ประกาศ"),("properties/new","เพิ่มหรือแก้ไขทรัพย์"),("inquiries","ผู้สนใจ"),("agents","นายหน้า"),("users","สมาชิก"),("portfolio","ผลงาน"),("reviews","รีวิว"),("work-phases","ขั้นตอนงาน"),("automation","เตรียมโพสต์"),("settings","ตั้งค่า"),("valuation","ประเมินที่ดิน")];
 const STATUSES:[(&str,&str);4]=[("new","ใหม่"),("contacted","ติดต่อแล้ว"),("viewing","นัดชม"),("closed","ปิดงาน")];
-fn inbox(a:&App)->Res<Markup>{
-    let rows=a.docs("inquiries")?;
+async fn inbox(a:&App,user:&auth::User)->Res<Markup>{
+    let rows=if firestore::enabled(a){firestore::list(a,user,"inquiries").await?}else{a.docs("inquiries")?};
     Ok(html!{@for p in &rows{
         @let d=&p["consignment_details"];
         article.panel{small{(s(p,"created_at"))" · "(s(p,"inquiry_type"))}h3{(s(p,"name"))" · "(s(p,"phone"))" · "(s(p,"line_id"))}
@@ -31,8 +31,9 @@ fn validate_portfolio(v:&V)->Res<V>{
     }
     Ok(json!({"revision":rev+1,"items":clean}))
 }
-fn update_portfolio(a:&App,v:&V)->Res<V>{
+async fn update_portfolio(a:&App,v:&V)->Res<V>{
     let out=validate_portfolio(v)?;
+    if firestore::enabled(a){return firestore::portfolio(a,Some(&out)).await}
     if a.db()?.execute("UPDATE documents SET data=? WHERE kind='portfolio' AND id='v1' AND json_extract(data,'$.revision')=?",params![out.to_string(),v["revision"].as_u64()])?!=1{return Err(CONFLICT)}
     Ok(out)
 }
@@ -41,8 +42,8 @@ fn users(a:&App)->Res<Markup>{
     let rows=stmt.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?)))?.collect::<Result<Vec<_>,_>>()?;
     Ok(html!{@for (id,email,name,role) in rows{form.panel.row method="post"{input type="hidden" name="id" value=(id);span{(name)" "(email)}(select("role","สิทธิ์",&[("USER","สมาชิก"),("AGENT","นายหน้า"),("ADMIN","ผู้ดูแล")],&role,false))button{"บันทึก"}}}})
 }
-fn collection(a:&App,k:&str)->Res<Markup>{
-    let state=a.doc("portfolio","v1")?;
+async fn collection(a:&App,k:&str)->Res<Markup>{
+    let state=if k=="portfolio"{firestore::portfolio(a,None).await?}else{V::Null};
     let mut data=if k=="portfolio"{state["items"].as_array().cloned().ok_or(DOWN)?}else{a.docs(k)?};
     data.insert(0,json!({}));
     Ok(html!{@for item in &data{form.panel.grid method="post"{
@@ -64,15 +65,22 @@ async fn dashboard(State(a):State<App>,h:HeaderMap,OriginalUri(uri):OriginalUri,
     let user=auth::staff(&a,&h,matches!(key,"users"|"settings"|"portfolio")).await?;
     let title=MENU.iter().find(|m|m.0==key).map_or("จัดการเว็บไซต์",|m|m.1);
     let content=match key{
-        ""=>html!{section.panel{h2{"สวัสดี "(user.name)}p{"คำขอใหม่ "(a.docs("inquiries")?.iter().filter(|r|r["status"]=="new").count())" รายการ"}p{"แคตตาล็อก "(if a.worker.is_some(){"Cloudflare"}else{"SQLite"})}a.btn href="/admin/inquiries"{"ดูผู้สนใจ"}}},
+        ""=>html!{section.panel{h2{"สวัสดี "(user.name)}@if !firestore::enabled(&a){p{"คำขอใหม่ "(a.docs("inquiries")?.iter().filter(|r|r["status"]=="new").count())" รายการ"}}p{"แคตตาล็อก "(if a.worker.is_some(){"Cloudflare"}else{"SQLite"})}a.btn href="/admin/inquiries"{"ดูผู้สนใจ"}}},
         "properties"=>editor::properties(&a,&user,&q).await?,
         "properties/new"=>editor::form(&a,&user,&q).await?,
-        "inquiries"=>inbox(&a)?,
-        "users" if a.firebase.is_some()=>html!{p.panel{"สิทธิ์บัญชี Firebase จัดการผ่านโปรไฟล์ใน Firestore " a href="https://console.firebase.google.com/"{"เปิด Firebase Console"}}},
+        "inquiries"=>inbox(&a,&user).await?,
+        "users" if a.firebase.is_some()=>{
+            let profiles=firestore::list(&a,&user,"profiles").await?;
+            html!{@for p in &profiles{form.panel.row method="post"{
+                input type="hidden" name="id" value=(s(p,"id"));span{(s(p,"full_name"))" · "(s(p,"email"))}
+                (select("role","สิทธิ์",&[("USER","สมาชิก"),("AGENT","นายหน้า"),("ADMIN","ผู้ดูแล")],s(p,"role"),false))
+                @if s(p,"id")!=user.id{button{"บันทึก"}}
+            }}}
+        },
         "users"=>users(&a)?,
         "agents" if a.worker.is_some()=>{let rows=editor::agents(&a,&user).await?;html!{@for p in rows{article.panel{b{(s(&p,"name"))}p{(s(&p,"phone"))" · "(s(&p,"line_id"))}}}}},
         "automation"=>{let items=catalog::all(&a).await?;html!{@for p in items{article.panel{h3{(s(&p,"title"))}textarea rows="6" readonly{(line::caption(&a,&p))}}}}},
-        "agents"|"reviews"|"work-phases"|"settings"|"portfolio"=>collection(&a,key)?,
+        "agents"|"reviews"|"work-phases"|"settings"|"portfolio"=>collection(&a,key).await?,
         _=>return Err(MISSING)
     };
     Ok(page(title,html!{h1{(title)}nav.links.panel{a href="/admin"{"ภาพรวม"}@for(k,l)in MENU{
@@ -88,11 +96,13 @@ async fn change(State(a):State<App>,h:HeaderMap,OriginalUri(uri):OriginalUri,For
     match k{
         "inquiries"=>{
             let status=val(&f,"status");if !STATUSES.iter().any(|t|t.0==status){return Err(INVALID)}
-            if a.db()?.execute("UPDATE documents SET data=json_set(data,'$.status',?) WHERE kind='inquiries' AND id=?",params![status,id])?!=1{return Err(MISSING)}
+            if firestore::enabled(&a){firestore::update(&a,&u,"inquiries",&id,"status",status).await?;}
+            else if a.db()?.execute("UPDATE documents SET data=json_set(data,'$.status',?) WHERE kind='inquiries' AND id=?",params![status,id])?!=1{return Err(MISSING)}
         }
-        "users" if a.firebase.is_none()=>{
+        "users"=>{
             let role=val(&f,"role");if id==u.id||!matches!(role,"USER"|"AGENT"|"ADMIN"){return Err(DENIED)}
-            if a.db()?.execute("UPDATE members SET role=? WHERE id=?",params![role,id])?!=1{return Err(MISSING)}
+            if a.firebase.is_some(){firestore::update(&a,&u,"profiles",&id,"role",role).await?}
+            else if a.db()?.execute("UPDATE members SET role=? WHERE id=?",params![role,id])?!=1{return Err(MISSING)}
         }
         "agents" if a.worker.is_some()=>return Err(DENIED),
         "portfolio"|"reviews"|"agents"|"settings"|"work-phases"=>{
@@ -102,11 +112,11 @@ async fn change(State(a):State<App>,h:HeaderMap,OriginalUri(uri):OriginalUri,For
                 else{item["title"]=json!(required(val(&f,"title"),120)?);item["description"]=json!(required(val(&f,"description"),1200)?);item["completedOn"]=json!(val(&f,"completedOn"))}
             }
             if k=="portfolio"{
-                let mut state=a.doc(k,"v1")?;
+                let mut state=firestore::portfolio(&a,None).await?;
                 if state["revision"].as_u64()!=val(&f,"revision").parse().ok(){return Err(CONFLICT)}
                 let items=state["items"].as_array_mut().ok_or(DOWN)?;
                 items.retain(|v|v["id"]!=id);if !remove{items.insert(0,item)}
-                update_portfolio(&a,&state)?;
+                update_portfolio(&a,&state).await?;
             }else if remove{a.db()?.execute("DELETE FROM documents WHERE kind=? AND id=?",params![k,id])?;}
             else{a.put(k,&id,&item)?}
         }
@@ -122,17 +132,17 @@ pub fn routes()->Router<App>{
     }
     r.route("/admin/properties/new",get(dashboard).post(editor::save).layer(DefaultBodyLimit::max(32*1024*1024)))
         .route("/admin/media/{id}",get(|State(a):State<App>,Path(id):Path<String>,h:HeaderMap|async move{
-            auth::staff(&a,&h,false).await?;
-            let data:Vec<u8>=a.db()?.query_row("SELECT m.bytes FROM media m JOIN documents d ON m.owner=d.id WHERE m.private=1 AND m.id=? AND d.kind='inquiries'",[id],|r|r.get(0)).optional()?.ok_or(MISSING)?;
+            let user=auth::staff(&a,&h,false).await?;
+            let data:Vec<u8>=if firestore::enabled(&a){firestore::image(&a,&user,&id).await?}else{a.db()?.query_row("SELECT m.bytes FROM media m JOIN documents d ON m.owner=d.id WHERE m.private=1 AND m.id=? AND d.kind='inquiries'",[id],|r|r.get(0)).optional()?.ok_or(MISSING)?};
             Ok::<_,Failure>(([("content-type","image/jpeg")],data))
         }))
         .route("/api/portfolio",get(|State(a):State<App>,h:HeaderMap,Query(q):Query<Fields>|async move{
-            let mut state=a.doc("portfolio","v1")?;
+            let mut state=firestore::portfolio(&a,None).await?;
             if val(&q,"admin")=="1"{auth::staff(&a,&h,true).await?;state["readOnly"]=json!(false);return Ok::<_,Failure>(Json(state))}
             let items=state["items"].as_array_mut().ok_or(DOWN)?;items.retain(|p|p["published"]==true);
             Ok(Json(json!({"items":items})))
         }).put(|State(a):State<App>,h:HeaderMap,Json(v):Json<V>|async move{
             auth::staff(&a,&h,true).await?;
-            update_portfolio(&a,&v).map(Json)
+            update_portfolio(&a,&v).await.map(Json)
         }).layer(DefaultBodyLimit::max(512*1024)))
 }
