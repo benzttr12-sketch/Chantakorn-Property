@@ -33,10 +33,25 @@ jobs:
           curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:3000/health
           test "$(curl -sS -o /dev/null -w '%{http_code}' 'http://127.0.0.1:3000/properties/detail/?slug=missing')" = 404
           curl -fsS http://127.0.0.1:3000/land-valuation/ | grep -q 'ค้นหาราคาประเมิน'
-          google-chrome --headless --disable-gpu --disable-background-networking --window-size=390,844 --screenshot=/tmp/ck-home.png http://127.0.0.1:3000/
+          google-chrome --virtual-time-budget=1200 --headless --disable-gpu --disable-background-networking --window-size=390,844 --screenshot=/tmp/ck-home.png http://127.0.0.1:3000/
           echo 'START_CK_SCREEN'
           base64 /tmp/ck-home.png
           echo 'END_CK_SCREEN'
+      - name: Check public listings from the Rust server (read only)
+        if: github.event_name == 'push'
+        continue-on-error: true
+        run: |
+          BIND=127.0.0.1:3100 CATALOG=cloudflare DATABASE_PATH=:memory: ./target/debug/chantakorn &
+          site=$!
+          trap 'kill "$site"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:3100/health >/dev/null
+          curl -fsS 'http://127.0.0.1:3100/api/properties?sortBy=newest' >/tmp/public-catalog.json
+          jq -e '.properties | length > 0' /tmp/public-catalog.json
+          jq -e 'all(.properties[]; .published == true and (.internal_notes == null))' /tmp/public-catalog.json
+          code=$(jq -r '.properties[0].code // .properties[0].id' /tmp/public-catalog.json)
+          curl -fsS "http://127.0.0.1:3100/properties/$code" -o /tmp/listing.html
+          grep -q 'og:title' /tmp/listing.html
+          grep -q 'og:image' /tmp/listing.html
       - name: Save dependency resolution and formatted sources
         if: always()
         run: |

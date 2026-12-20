@@ -1,0 +1,14 @@
+**
+!Cargo.toml
+!Cargo.lock
+!rust/
+!rust/**
+!public/
+!public/**
+!src/
+!src/data/
+!src/data/songkhla-land-index.json
+!src/lib/
+!src/lib/line-recovery/
+!src/lib/line-recovery/menu.json
+!src/lib/line-recovery/original-rich-menu.jpg

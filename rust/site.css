@@ -1,3 +1,9 @@
+@font-face{font-family:Prompt;font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/prompt-thai-400.woff2) format("woff2");unicode-range:U+02D7,U+0303,U+0331,U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:Prompt;font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/prompt-latin-400.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+02DD,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Prompt;font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/prompt-thai-600.woff2) format("woff2");unicode-range:U+02D7,U+0303,U+0331,U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:Prompt;font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/prompt-latin-600.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+02DD,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Prompt;font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/prompt-thai-700.woff2) format("woff2");unicode-range:U+02D7,U+0303,U+0331,U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:Prompt;font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/prompt-latin-700.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+02DD,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 /* The Rust views share the site's navy, cream and brass palette. */
 :root {
   color-scheme:light;
@@ -7,7 +13,7 @@
   --gold:#98702d;
   --paper:#f7f6f1;
   --shadow:0 10px 28px #1427390a;
-  font:16px/1.65 "Leelawadee UI","Noto Sans Thai",Tahoma,system-ui,sans-serif;
+  font:16px/1.65 Prompt,"Leelawadee UI","Noto Sans Thai",Tahoma,system-ui,sans-serif;
   color:var(--ink);
   background:var(--paper)
 }
@@ -103,13 +109,13 @@ footer p,footer a:hover{color:#f5d498}
   .wrap{width:92%}
   main.wrap{padding-top:.9rem}
   header nav{padding:.7rem 0;gap:.6rem}
-  header .links{justify-content:start;overflow:auto;flex-wrap:nowrap;white-space:nowrap;gap:1.1rem;padding:.35rem 0}
+  header .links{justify-content:start;overflow:auto;flex-wrap:nowrap;white-space:nowrap;gap:1.05rem;padding:.35rem 0;scrollbar-width:none}
   .brand{font-size:.9rem;gap:.35rem}
   .brand img{width:32px;height:32px}
   .brand small{font-size:.54rem;letter-spacing:.26rem}
   header .outline{font-size:.84rem;min-height:38px;padding:.45rem .6rem}
   .hero{padding:1.8rem 1.2rem 3.4rem;min-height:305px}
-  .hero h1{font-size:2.45rem}
+  .hero h1{font-size:clamp(1.9rem,9.4vw,2.45rem)}
   .hero p{font-size:.95rem}
   .hero+.search{margin-top:-1.65rem;width:96%}
   .search{gap:.65rem;padding:.9rem}
