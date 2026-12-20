@@ -87,34 +87,66 @@ pub async fn notify_lead(a: &App, id: &str) {
         }
     }
 }
-fn service_cards(a:&App,text:&str)->Option<V>{
-    if !a.origin.starts_with("https://"){return None}
-    let card=|img:&str,ratio:&str,title:&str,body:&str,action:&str,url:&str|json!({
-        "type":"bubble","hero":{"type":"image","url":format!("{}/images/line/{img}.png",a.origin),"size":"full","aspectRatio":ratio,"aspectMode":"fit"},
-        "body":{"type":"box","layout":"vertical","spacing":"md","contents":[
-            {"type":"text","text":title,"weight":"bold","size":"lg","color":"#0F172A","wrap":true},
-            {"type":"text","text":body,"size":"sm","color":"#475569","wrap":true},
-            {"type":"button","style":"primary","color":"#0F172A","action":{"type":"uri","label":action,"uri":format!("{}{url}",a.origin)}}]}
-    });
-    let sell=||card("sell-service","1:1","ฝากขายทรัพย์กับเรา","ส่งข้อมูลบ้าน ที่ดิน หรือคอนโดเพื่อให้ทีมงานช่วยวางแผนราคา เตรียมประกาศ และประสานนัดชม","ส่งข้อมูลทรัพย์","/sell");
-    let redeem=||card("sale-with-redemption","4:5","ปรึกษาขายฝาก / จำนอง","สอบถามเงื่อนไข ระยะเวลา และค่าใช้จ่ายกับทีมงานก่อนตัดสินใจ","ปรึกษาทีมงาน","/contact");
-    let content=match text{
-        "บริการฝากขาย"=>json!({"type":"carousel","contents":[sell(),redeem()]}),
-        "ฝากขาย"|"ฝากเช่า"|"ประเมินราคา"|"ฝากขายทรัพย์"=>sell(),
-        "ขายฝาก"|"จำนอง"|"ปรึกษาขายฝาก"|"ปรึกษาจำนอง"|"ขายฝาก / จำนอง"=>redeem(),
-        _=>return None
+fn service_cards(a: &App, text: &str) -> Option<V> {
+    if !a.origin.starts_with("https://") {
+        return None;
+    }
+    let card = |img: &str, ratio: &str, title: &str, body: &str, action: &str, url: &str| {
+        json!({
+            "type":"bubble","hero":{"type":"image","url":format!("{}/images/line/{img}.png",a.origin),"size":"full","aspectRatio":ratio,"aspectMode":"fit"},
+            "body":{"type":"box","layout":"vertical","spacing":"md","contents":[
+                {"type":"text","text":title,"weight":"bold","size":"lg","color":"#0F172A","wrap":true},
+                {"type":"text","text":body,"size":"sm","color":"#475569","wrap":true},
+                {"type":"button","style":"primary","color":"#0F172A","action":{"type":"uri","label":action,"uri":format!("{}{url}",a.origin)}}]}
+        })
+    };
+    let sell = || {
+        card(
+            "sell-service",
+            "1:1",
+            "ฝากขายทรัพย์กับเรา",
+            "ส่งข้อมูลบ้าน ที่ดิน หรือคอนโดเพื่อให้ทีมงานช่วยวางแผนราคา เตรียมประกาศ และประสานนัดชม",
+            "ส่งข้อมูลทรัพย์",
+            "/sell",
+        )
+    };
+    let redeem = || {
+        card(
+            "sale-with-redemption",
+            "4:5",
+            "ปรึกษาขายฝาก / จำนอง",
+            "สอบถามเงื่อนไข ระยะเวลา และค่าใช้จ่ายกับทีมงานก่อนตัดสินใจ",
+            "ปรึกษาทีมงาน",
+            "/contact",
+        )
+    };
+    let content = match text {
+        "บริการฝากขาย" => {
+            json!({"type":"carousel","contents":[sell(),redeem()]})
+        }
+        "ฝากขาย" | "ฝากเช่า" | "ประเมินราคา" | "ฝากขายทรัพย์" => {
+            sell()
+        }
+        "ขายฝาก" | "จำนอง" | "ปรึกษาขายฝาก" | "ปรึกษาจำนอง" | "ขายฝาก / จำนอง" => {
+            redeem()
+        }
+        _ => return None,
     };
     Some(json!({"type":"flex","altText":"บริการของ Chantakorn Property","contents":content}))
 }
-fn listing_card(a:&App,p:&V)->V{
-    let mut card=json!({"type":"bubble","body":{"type":"box","layout":"vertical","spacing":"sm","contents":[
+fn listing_card(a: &App, p: &V) -> V {
+    let mut card = json!({"type":"bubble","body":{"type":"box","layout":"vertical","spacing":"sm","contents":[
         {"type":"text","text":s(p,"title"),"weight":"bold","size":"md","wrap":true},
         {"type":"text","text":format!("{} บาท · {}",catalog::money(catalog::amount(p,"price")),catalog::location(p)),"wrap":true},
         {"type":"button","style":"primary","color":"#10243D","action":{"type":"uri","label":"ดูรายละเอียด","uri":format!("{}{}",a.origin,catalog::link(p))}}
     ]}});
-    if let Some(url)=catalog::images(p).first(){
-        let image=if url.starts_with('/') {format!("{}{}",a.origin,url)}else{url.to_string()};
-        card["hero"]=json!({"type":"image","url":image,"size":"full","aspectRatio":"20:13","aspectMode":"cover"});
+    if let Some(url) = catalog::images(p).first() {
+        let image = if url.starts_with('/') {
+            format!("{}{}", a.origin, url)
+        } else {
+            url.to_string()
+        };
+        card["hero"] = json!({"type":"image","url":image,"size":"full","aspectRatio":"20:13","aspectMode":"cover"});
     }
     card
 }
@@ -140,12 +172,14 @@ async fn webhook(State(a): State<App>, h: HeaderMap, bytes: Bytes) -> Web {
         let id = required(s(e, "webhookEventId"), 120)?;
         let reply = required(s(e, "replyToken"), 256)?;
         let text = s(&e["message"], "text").trim();
-        let mut rich=service_cards(&a,text);
+        let mut rich = service_cards(&a, text);
         let msg = if matches!(text, "ดูทรัพย์" | "ค้นหาทรัพย์" | "all")
         {
             let items = catalog::list(&a, &Fields::new(), 3).await?.items;
-            if !items.is_empty() && a.origin.starts_with("https://"){
-                rich=Some(json!({"type":"flex","altText":"ทรัพย์ล่าสุด","contents":{"type":"carousel","contents":items.iter().map(|p|listing_card(&a,p)).collect::<Vec<_>>()}}));
+            if !items.is_empty() && a.origin.starts_with("https://") {
+                rich = Some(
+                    json!({"type":"flex","altText":"ทรัพย์ล่าสุด","contents":{"type":"carousel","contents":items.iter().map(|p|listing_card(&a,p)).collect::<Vec<_>>()}}),
+                );
             }
             let mut msg = format!("ทรัพย์ล่าสุด\n{}/properties", a.origin);
             for p in items {
@@ -173,7 +207,7 @@ async fn webhook(State(a): State<App>, h: HeaderMap, bytes: Bytes) -> Web {
         {
             continue;
         }
-        let message=rich.unwrap_or_else(||json!({"type":"text","text":msg}));
+        let message = rich.unwrap_or_else(|| json!({"type":"text","text":msg}));
         if let Err(e) = send(
             &a,
             "reply",
@@ -238,12 +272,18 @@ pub fn routes() -> Router<App> {
 }
 
 #[test]
-fn line_cards_use_public_site_links(){
-    let a=Context::new(":memory:","https://example.invalid".into(),"local".into());
-    let msg=service_cards(&a,"บริการฝากขาย").unwrap();
-    let cards=msg["contents"]["contents"].as_array().unwrap();
-    assert_eq!(cards.len(),2);
-    assert_eq!(cards[0]["body"]["contents"][2]["action"]["uri"],"https://example.invalid/sell");
-    let p=json!({"id":"abc","code":"CK-ABC","title":"ที่ดิน","price":1200000});
-    assert_eq!(listing_card(&a,&p)["body"]["contents"][2]["action"]["uri"],"https://example.invalid/properties/CK-ABC");
+fn line_cards_use_public_site_links() {
+    let a = Context::new(":memory:", "https://example.invalid".into(), "local".into());
+    let msg = service_cards(&a, "บริการฝากขาย").unwrap();
+    let cards = msg["contents"]["contents"].as_array().unwrap();
+    assert_eq!(cards.len(), 2);
+    assert_eq!(
+        cards[0]["body"]["contents"][2]["action"]["uri"],
+        "https://example.invalid/sell"
+    );
+    let p = json!({"id":"abc","code":"CK-ABC","title":"ที่ดิน","price":1200000});
+    assert_eq!(
+        listing_card(&a, &p)["body"]["contents"][2]["action"]["uri"],
+        "https://example.invalid/properties/CK-ABC"
+    );
 }

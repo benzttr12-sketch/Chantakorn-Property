@@ -423,3 +423,34 @@ async fn catalog_cursor_and_legacy_compact_links() {
     assert_eq!(second.items.len(), 2);
     assert_eq!(second.items[0]["price"], 2000024);
 }
+
+#[tokio::test]
+async fn webhook_signed_and_redelivery(){
+    use base64::{engine::general_purpose::STANDARD,Engine};
+    use hmac::{Hmac,Mac};
+    use sha2::Sha256;
+    let mut a=local();
+    Arc::get_mut(&mut a).unwrap().line_secret="fixture".into();
+    let body=r#"{"events":[]}"#;
+    let mut mac=Hmac::<Sha256>::new_from_slice(b"fixture").unwrap();
+    mac.update(body.as_bytes());
+    let signature=STANDARD.encode(mac.finalize().into_bytes());
+    for (payload,status) in [(body,200),(r#"{"events":[{}]}"#,403)]{
+        let req=Request::builder().method("POST").uri("/api/line/webhook").header("x-line-signature",&signature)
+            .body(Body::from(payload)).unwrap();
+        let r=app(a.clone()).oneshot(req).await.unwrap();
+        assert_eq!(r.status().as_u16(),status);
+    }
+}
+
+#[tokio::test]
+async fn private_draft_and_status_are_never_exposed(){
+    let a=local();
+    let mut p=json!({"id":"test","published":true,"price":8_500_000,"title":"test","deletedAt":"2025-01-01"});
+    assert!(catalog::clean(&a,p.clone(),false).is_err());
+    p["deletedAt"]=V::Null;p["published"]=json!(false);
+    assert!(catalog::clean(&a,p,false).is_err());
+    for path in ["/admin/profile","/admin/valuation","/api/line/diagnostics","/api/portfolio?admin=1"]{
+        assert_eq!(call(&a,"GET",path,"","").await.0,403);
+    }
+}

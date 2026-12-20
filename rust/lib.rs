@@ -244,7 +244,8 @@ async fn guard(State(a): State<App>, req: Request, next: Next) -> Web {
         auth::staff(&a, req.headers(), false).await?;
     }
     let api = path.starts_with("/api/");
-    let asset = path.starts_with("/fonts/") || path.starts_with("/videos/") || path.starts_with("/images/");
+    let asset =
+        path.starts_with("/fonts/") || path.starts_with("/videos/") || path.starts_with("/images/");
     if !matches!(*req.method(), Method::GET | Method::HEAD) && path != "/api/line/webhook" {
         let origin = req.headers().get("origin").and_then(|h| h.to_str().ok());
         if origin != Some(&a.origin)
@@ -285,13 +286,14 @@ async fn guard(State(a): State<App>, req: Request, next: Next) -> Web {
             .into_response();
     }
     let h = response.headers_mut();
-    let cache = if asset{ "public, max-age=86400" }else{ "private, no-store" };
+    let cache = if asset {
+        "public, max-age=86400"
+    } else {
+        "private, no-store"
+    };
     h.insert("cache-control", cache.parse().unwrap());
     h.insert("x-content-type-options", "nosniff".parse().unwrap());
-    h.insert(
-        "referrer-policy",
-        "strict-origin-when-cross-origin".parse().unwrap(),
-    );
+    h.entry("referrer-policy").or_insert("strict-origin-when-cross-origin".parse().unwrap());
     h.insert("content-security-policy","default-src 'self'; style-src 'self'; img-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'".parse().unwrap());
     Ok(response)
 }

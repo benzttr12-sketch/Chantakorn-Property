@@ -22,8 +22,8 @@ jobs:
             target
           key: rust-${{ runner.os }}-${{ hashFiles('Cargo.toml') }}-${{ github.sha }}
           restore-keys: rust-${{ runner.os }}-${{ hashFiles('Cargo.toml') }}-
-      - run: cargo test --all-targets
-      - run: cargo check --release
+      - run: cargo test --locked --all-targets
+      - run: cargo check --release --locked
       - name: Smoke test the Rust executable
         run: |
           cargo build --locked
@@ -33,7 +33,7 @@ jobs:
           curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:3000/health
           test "$(curl -sS -o /dev/null -w '%{http_code}' 'http://127.0.0.1:3000/properties/detail/?slug=missing')" = 404
           curl -fsS http://127.0.0.1:3000/land-valuation/ | grep -q 'ค้นหาราคาประเมิน'
-          google-chrome --virtual-time-budget=1200 --headless --disable-gpu --disable-background-networking --window-size=390,844 --screenshot=/tmp/ck-home.png http://127.0.0.1:3000/
+          google-chrome --virtual-time-budget=1200 --headless --disable-gpu --disable-background-networking --window-size=390,890 --screenshot=/tmp/ck-home.png http://127.0.0.1:3000/
           echo 'START_CK_SCREEN'
           base64 /tmp/ck-home.png
           echo 'END_CK_SCREEN'
@@ -52,6 +52,13 @@ jobs:
           curl -fsS "http://127.0.0.1:3100/properties/$code" -o /tmp/listing.html
           grep -q 'og:title' /tmp/listing.html
           grep -q 'og:image' /tmp/listing.html
+          media=$(jq -r '.properties[0].images[0] // empty' /tmp/public-catalog.json)
+          case "$media" in
+            https://chantakorn-property-api.chantakorn-property.workers.dev/v1/media/properties/*)
+              curl --fail --silent --show-error --max-time 12 --max-filesize 3000000 -o /tmp/public-photo -w '%{content_type}' "$media" | grep -q '^image/'
+              test -s /tmp/public-photo && echo "Public media downloaded"
+              ;;
+          esac
       - name: Save dependency resolution and formatted sources
         if: always()
         run: |

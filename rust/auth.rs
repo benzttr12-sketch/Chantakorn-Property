@@ -170,7 +170,7 @@ pub async fn bootstrap(a: &App) -> Res<()> {
     create(a, &email, setting("ADMIN_PASSWORD"), "ผู้ดูแลระบบ", "ADMIN").await?;
     Ok(())
 }
-async fn account(OriginalUri(uri): OriginalUri) -> Response {
+async fn account(State(a):State<App>,OriginalUri(uri): OriginalUri) -> Response {
     let path = uri.path().trim_end_matches('/');
     let title = match path {
         "/register" => "สมัครสมาชิก",
@@ -185,7 +185,9 @@ async fn account(OriginalUri(uri): OriginalUri) -> Response {
                 label{"อีเมล" input type="email" name="email" required autocomplete="email";}
                 @if path!="/forgot-password"{label{"รหัสผ่าน" input type="password" name="password" required maxlength="256" autocomplete=(if path=="/login"{"current-password"}else{"new-password"});}}
                 button{(title)}
-            }div.links{a href="/login"{"เข้าสู่ระบบ"}a href="/register"{"สมัครสมาชิก"}a href="/forgot-password"{"ลืมรหัสผ่าน"}}
+            }
+            @if google_config(&a).is_ok() && path!="/forgot-password" {p{a.outline href="/login/google"{"เข้าสู่ระบบด้วย Google"}}}
+            div.links{a href="/login"{"เข้าสู่ระบบ"}a href="/register"{"สมัครสมาชิก"}a href="/forgot-password"{"ลืมรหัสผ่าน"}}
         }},
     )
 }
@@ -282,9 +284,12 @@ async fn sign(
         }
         (id, String::new())
     };
+    establish(&a,&h,id,token)
+}
+fn establish(a:&App,h:&HeaderMap,id:String,token:String)->Web{
     let sid = uid();
     let mut sessions = a.sessions.lock().map_err(|_| DOWN)?;
-    sessions.retain(|k, v| v.expires > now() && k != session_id(&h));
+    sessions.retain(|k, v| v.expires > now() && k != session_id(h));
     if sessions.len() > 10000 {
         return Err(DOWN);
     }
@@ -363,8 +368,73 @@ async fn profile(State(a): State<App>, h: HeaderMap) -> Web {
         }},
     ))
 }
+fn google_config(a:&App)->Res<(String,String)>{
+    let key=setting("GOOGLE_CLIENT_ID");
+    let secret=setting("GOOGLE_CLIENT_SECRET");
+    if a.firebase.is_none() || key.is_empty() || secret.is_empty(){return Err(MISSING)}
+    Ok((key,secret))
+}
+async fn google_start(State(a):State<App>)->Web{
+    use sha2::{Digest,Sha256};
+    use base64::{Engine,engine::general_purpose::URL_SAFE_NO_PAD};
+    let (client,_)=google_config(&a)?;
+    let state=uid();
+    let verifier=format!("{}{}",uid(),uid());
+    let challenge=URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+    let callback=format!("{}/login/google/callback",a.origin);
+    let url=reqwest::Url::parse_with_params("https://accounts.google.com/o/oauth2/v2/auth",[
+        ("response_type","code"),("client_id",&client),("redirect_uri",&callback),
+        ("scope","openid email profile"),("state",&state),("code_challenge",&challenge),("code_challenge_method","S256")
+    ]).map_err(|_|DOWN)?;
+    let secure=if a.origin.starts_with("https:"){"; Secure"}else{""};
+    let mut r=go(url.as_str());
+    let cookie=format!("ck_google={state}.{verifier}; Path=/login/google/callback; SameSite=Lax; HttpOnly; Max-Age=300{secure}");
+    r.headers_mut().insert("set-cookie",cookie.parse().map_err(|_|DOWN)?);
+    Ok(r)
+}
+fn google_verifier<'a>(h:&'a HeaderMap,state:&str)->Res<&'a str>{
+    let (expected,verifier)=h.get("cookie").and_then(|h|h.to_str().ok()).unwrap_or("")
+        .split(';').find_map(|s|s.trim().strip_prefix("ck_google=")).and_then(|s|s.split_once('.')).ok_or(DENIED)?;
+    if state!=expected||Uuid::parse_str(state).is_err()||verifier.len()!=72{return Err(DENIED)}
+    Ok(verifier)
+}
+async fn google_callback(State(a):State<App>,h:HeaderMap,Query(q):Query<Fields>)->Web{
+    let (client,secret)=google_config(&a)?;
+    let verifier=google_verifier(&h,val(&q,"state"))?;
+    let callback=format!("{}/login/google/callback",a.origin);
+    let code=required(val(&q,"code"),2048)?;
+    let r=a.http.post("https://oauth2.googleapis.com/token").form(&[
+        ("code",code),("client_id",&client),("client_secret",&secret),("redirect_uri",&callback),
+        ("grant_type","authorization_code"),("code_verifier",verifier)
+    ]).send().await?;
+    let google=catalog::json_body(r).await?;
+    let id_token=required(s(&google,"id_token"),16384)?;
+    let post=serde_urlencoded::to_string([("id_token",id_token),("providerId","google.com")]).map_err(|_|INVALID)?;
+    let data=firebase(&a,"signInWithIdp",json!({"postBody":post,"requestUri":callback,"returnSecureToken":true})).await?;
+    if data["needConfirmation"]==true{return Err(CONFLICT)}
+    let token=required(s(&data,"idToken"),10000)?;
+    let id=s(&data,"localId");
+    if !safe_id(id){return Err(DENIED)}
+    let profile=a.http.get(profile_url(&a,id)).bearer_auth(token).send().await?;
+    if profile.status().as_u16()==404{
+        save_profile(&a,id,token,s(&data,"displayName"),"",true,s(&data,"email")).await?;
+    }else if !profile.status().is_success(){return Err(DOWN)}
+    let mut r=establish(&a,&h,id.to_owned(),token.to_owned())?;
+    r.headers_mut().append("set-cookie","ck_google=; Path=/login/google/callback; SameSite=Lax; HttpOnly; Max-Age=0".parse().unwrap());
+    r.headers_mut().insert("referrer-policy","no-referrer".parse().unwrap());
+    Ok(r)
+}
+#[test]
+fn google_requires_matching_browser_state(){
+    let mut headers=HeaderMap::new();
+    let state=uid();
+    assert!(google_verifier(&headers,&state).is_err());
+    headers.insert("cookie",format!("ck_google={state}.{}{}",uid(),uid()).parse().unwrap());
+    assert!(google_verifier(&headers,&uid()).is_err());
+    assert!(google_verifier(&headers,&state).is_ok());
+}
 pub fn routes() -> Router<App> {
-    let mut r = Router::new();
+    let mut r = Router::new().route("/login/google",get(google_start)).route("/login/google/callback",get(google_callback));
     for path in ["/login", "/register", "/forgot-password"] {
         r = r.route(path, get(account).post(sign))
     }

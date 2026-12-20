@@ -109,7 +109,7 @@ footer p,footer a:hover{color:#f5d498}
   .wrap{width:92%}
   main.wrap{padding-top:.9rem}
   header nav{padding:.7rem 0;gap:.6rem}
-  header .links{justify-content:start;overflow:auto;flex-wrap:nowrap;white-space:nowrap;gap:1.05rem;padding:.35rem 0;scrollbar-width:none}
+  header .links{justify-content:space-between;gap:.3rem;font-size:.83rem;white-space:nowrap;padding:.35rem 0}
   .brand{font-size:.9rem;gap:.35rem}
   .brand img{width:32px;height:32px}
   .brand small{font-size:.54rem;letter-spacing:.26rem}
@@ -123,6 +123,13 @@ footer p,footer a:hover{color:#f5d498}
   .triple input{padding:.45rem}
   .row{gap:.65rem}
   .row h2{font-size:1.35rem}
+}
+@media(max-width:359px){
+  header .links{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;row-gap:.5rem}
+  .brand{font-size:.81rem;letter-spacing:.04rem}
+  .brand small{letter-spacing:.19rem}
+  header .outline{padding:.4rem .45rem}
+  .search{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){
   .hero video{display:none}

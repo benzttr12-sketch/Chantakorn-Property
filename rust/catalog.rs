@@ -257,7 +257,8 @@ pub async fn list(a: &App, f: &Fields, limit: usize) -> Res<Page> {
             .ok_or(DOWN)?;
         let mut items = vec![];
         for row in records {
-            if row["published"] == true && row["deleted_at"].is_null() && row["deletedAt"].is_null() {
+            if row["published"] == true && row["deleted_at"].is_null() && row["deletedAt"].is_null()
+            {
                 items.push(clean(a, row.clone(), false)?)
             }
         }
