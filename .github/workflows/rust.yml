@@ -93,47 +93,6 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:3000/health | jq -e '.service=="chantakorn-rust"'
           node rust/checks/catalog.cjs
 
-  storage:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: services/cloudflare-api
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.19.0'
-      - run: npm ci --no-fund --no-audit
-      - run: npm run check
-      - run: npm run test:integration
-      - run: python3 scripts/verify_schema.py
-      - run: npm audit --audit-level=moderate
-
-  compatibility:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.19.0'
-          cache: npm
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - run: npm ci --no-audit --no-fund
-      - name: Restore synthetic backup to Firestore emulator
-        run: npx --yes firebase-tools@15.33.0 emulators:exec --project demo-chantakorn-restore --config firebase.restore.test.json --only firestore "node --test tests/firestore-restore-validation.test.cjs"
-        env:
-          RUN_FIRESTORE_RESTORE_EMULATOR_TESTS: 'true'
-          FIRESTORE_EMULATOR_HOST: '127.0.0.1:8085'
-
   container:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -144,7 +103,31 @@ jobs:
       - name: Build and check the release image
         run: |
           docker build -t chantakorn-test .
-          docker run -d --rm --name check-site -p 127.0.0.1:3000:3000 -e CATALOG=local chantakorn-test
-          trap 'docker stop check-site' EXIT
+          volume=$(docker volume create)
+          cleanup() {
+            docker stop check-site >/dev/null 2>&1 || true
+            docker volume rm "$volume"
+          }
+          trap cleanup EXIT
+          export ADMIN_EMAIL=fixture@example.invalid
+          export ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          docker run --rm -v "$volume:/data" -e ADMIN_EMAIL -e ADMIN_PASSWORD -e CATALOG=local chantakorn-test init-admin
+          start_site() {
+            docker run -d --rm --name check-site -v "$volume:/data" -p 127.0.0.1:3000:3000 -e CATALOG=local chantakorn-test
+          }
+          start_site
           curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:3000/health | jq -e '.ok'
           curl -fsS 'http://127.0.0.1:3000/land-valuation?map1=5021&map2=4&map3=4266&landNo=78&rai=1' | grep -q '180000.00'
+          login() {
+            test "$(curl -fsS -c "$RUNNER_TEMP/session" -o /dev/null -w '%{http_code}' \
+              -H 'Origin: http://localhost:3000' --data-urlencode "email=$ADMIN_EMAIL" \
+              --data-urlencode "password=$ADMIN_PASSWORD" http://127.0.0.1:3000/login)" = 303
+            curl -fsS -b "$RUNNER_TEMP/session" http://127.0.0.1:3000/admin -o /dev/null
+          }
+          login
+          docker stop --time 3 check-site
+          start_site
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:3000/health | jq -e '.service=="chantakorn-rust"'
+          test "$(curl -sS -b "$RUNNER_TEMP/session" -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/admin)" = 403
+          login
+          echo 'PASS persistent account with a new container and expired session'

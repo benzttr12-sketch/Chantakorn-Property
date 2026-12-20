@@ -3,6 +3,9 @@ name: Cloudflare D1 API (isolated checks)
 on:
   pull_request:
     paths:
+      - 'rust/catalog.rs'
+      - 'rust/editor.rs'
+      - 'rust/checks/services.cjs'
       - 'services/cloudflare-api/**'
       - '.github/workflows/cloudflare-api-checks.yml'
   workflow_dispatch:
