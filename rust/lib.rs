@@ -89,6 +89,7 @@ pub struct Context {
     worker: Option<String>,
     sessions: Mutex<HashMap<String, auth::Session>>,
     budgets: Mutex<HashMap<(std::net::IpAddr, u8), (i64, u32, i64, u32)>>,
+    trusted_proxy: Option<std::net::IpAddr>,
     server_token: Option<String>,
     firebase: Option<String>,
     project: String,
@@ -197,6 +198,10 @@ impl Context {
             origin,
             sessions: Mutex::new(HashMap::new()),
             budgets: Mutex::new(HashMap::new()),
+            trusted_proxy: match setting("TRUSTED_PROXY_IP").as_str() {
+                "" => None,
+                ip => Some(ip.parse().expect("TRUSTED_PROXY_IP must be one IP address")),
+            },
             server_token,
             firebase: (!key.is_empty()).then_some(key),
             project,
@@ -260,6 +265,27 @@ impl Context {
         Ok(())
     }
 }
+// The configured proxy must overwrite X-Real-IP with the peer it observed.
+fn client_ip(a: &App, req: &Request) -> Res<std::net::IpAddr> {
+    let Some(peer) = req.extensions().get::<ConnectInfo<std::net::SocketAddr>>() else {
+        return Ok([127, 0, 0, 1].into());
+    };
+    let ip = peer.0.ip();
+    if Some(ip) != a.trusted_proxy {
+        return Ok(ip);
+    }
+    let addresses = req.headers().get_all("x-real-ip");
+    let mut values = addresses.iter();
+    let raw = values.next().ok_or(INVALID)?;
+    if values.next().is_some() {
+        return Err(INVALID);
+    }
+    raw.to_str()
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .ok_or(INVALID)
+}
+
 async fn guard(State(a): State<App>, req: Request, next: Next) -> Web {
     let path = req.uri().path();
     if path.starts_with("/admin/") && matches!(path, "/admin/valuation" | "/admin/profile") {
@@ -275,11 +301,7 @@ async fn guard(State(a): State<App>, req: Request, next: Next) -> Web {
         {
             return Err(DENIED);
         }
-        let ip = req
-            .extensions()
-            .get::<ConnectInfo<std::net::SocketAddr>>()
-            .map(|c| c.0.ip())
-            .unwrap_or_else(|| [127, 0, 0, 1].into());
+        let ip = client_ip(&a, &req)?;
         let (group, m, d) = match path {
             "/contact" | "/sell" | "/api/inquiries" => (1, 5, 30),
             "/api/inquiries/media" => (2, 30, 225),

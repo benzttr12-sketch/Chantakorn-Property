@@ -503,3 +503,27 @@ async fn service_contracts() {
     std::fs::remove_file(token).unwrap();
     assert!(status.unwrap().success());
 }
+
+#[test]
+fn client_quotas_only_trust_the_configured_proxy() {
+    let mut a = local();
+    let peer = "127.0.0.1:5001".parse::<std::net::SocketAddr>().unwrap();
+    let mut req = Request::new(Body::empty());
+    req.extensions_mut().insert(ConnectInfo(peer));
+    req.headers_mut()
+        .insert("x-real-ip", "192.0.2.1".parse().unwrap());
+    assert_eq!(client_ip(&a, &req).unwrap(), peer.ip());
+    Arc::get_mut(&mut a).unwrap().trusted_proxy = Some(peer.ip());
+    let first = client_ip(&a, &req).unwrap();
+    assert_eq!(first.to_string(), "192.0.2.1");
+    a.limit(first, 1, 1, 10).unwrap();
+    assert_eq!(a.limit(first, 1, 1, 10).unwrap_err().0, 429);
+    req.headers_mut()
+        .insert("x-real-ip", "2001:db8::1".parse().unwrap());
+    a.limit(client_ip(&a, &req).unwrap(), 1, 1, 10).unwrap();
+    req.headers_mut()
+        .append("x-real-ip", "192.0.2.2".parse().unwrap());
+    assert!(client_ip(&a, &req).is_err());
+    req.headers_mut().remove("x-real-ip");
+    assert!(client_ip(&a, &req).is_err());
+}

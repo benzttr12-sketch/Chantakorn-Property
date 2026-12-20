@@ -194,7 +194,17 @@ async function run(){
   assert.equal(messages.length,3);
   assert.equal(messages[2].data.messages[0].type,'flex');
   assert.equal(messages[2].data.replyToken,'test');
-  await request('/api/line/broadcast',json({},{cookie}),403);
+  const diag = await (await request('/api/line/diagnostics',staff)).json();
+  assert.equal(diag.accountVerified,true);
+  const preview = await (await request('/api/line/broadcast?propertyId='+detail.id,staff)).json();
+  assert.equal(preview.property.id,detail.id);
+  await request('/api/line/broadcast',json({propertyId:detail.id,retryKey:randomUUID(),previewRevision:preview.previewRevision},{cookie}),403);
+  for (const name of ['transition-rich-menu','restore-rich-menu']) {
+    await request('/api/line/'+name,json({confirmation:'@930xzcyi'},{cookie}),403);
+  }
+  await request('/api/line/notify',json({message:'synthetic notice'},{cookie}));
+  assert.equal(messages.length,4);
+  assert.equal(messages.at(-1).data.messages[0].text,'synthetic notice');
   console.log('PASS mocked LINE notification, retry after failure, reply, replay suppression and broadcast disabled');
   await request(path,upload({id:current.id,revision:current.updated_at,remove:'yes'}),303);
   await request('/api/properties/'+current.id,{},404);

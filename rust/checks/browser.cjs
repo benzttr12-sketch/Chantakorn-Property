@@ -106,6 +106,12 @@ async function run() {
     } else assert.equal(await admin.locator('form').nth(1).locator('[name=title]').inputValue(),fields.title);
   }
   await visit(admin,'/admin/valuation');
+  await visit(admin,'/admin/profile');
+  await visit(mobile,'/valuation');
+  await submit(mobile,mobile.locator('form'),{value:'1,000,000',ratio:'60',rate:'12',years:'1'},'/valuation');
+  const result = await mobile.locator('body').innerText();
+  for(const n of ['600,000','6,000','72,000','672,000']) assert(result.includes(n));
+  await visit(mobile,'/valuation?value=1000&ratio=101&years=1&rate=10',400);
   console.log('PASS role changes, agent restrictions, team, settings, reviews, portfolio and work phases');
   await visit(admin, '/admin/properties/new');
   await admin.locator('[name=agent_id]').selectOption({label:agent});
@@ -132,6 +138,23 @@ async function run() {
   await visit(admin,'/admin/automation');
   assert((await admin.locator('textarea').first().inputValue()).includes(detail));
   assert(!(await mobile.content()).includes('STAFF_ONLY'));
+  const id = await mobile.locator('form[action="/favorites"] [name=id]').inputValue();
+  const request = admin.request;
+  const headers = { origin };
+  const ai = '/api/ai/';
+  for(const path of ['/api/properties/'+id+'/image','/api/line/property-image?id='+id]){
+    const res = await request.get(origin+path,{maxRedirects:0});
+    assert.equal(res.status(),307);
+    assert.equal(res.headers().location,await mobile.locator('.gallery img').getAttribute('src'));
+  }
+  const faq = await request.post(origin+ai+'faq',{headers,data:{category:'all'}});
+  assert((await faq.json()).faqs.length > 0);
+  const market = await request.post(origin+ai+'market-intelligence',{headers,data:{query:'หาดใหญ่'}});
+  assert((await market.json()).answer.includes('8,500,000'));
+  const caption = await request.post(origin+ai+'generate-property-description',
+    {headers,data:{price:8500000,landSize:795,propertyType:'land',district:'หาดใหญ่'}});
+  assert((await caption.json()).socialCaption.includes(area));
+  console.log('PASS calculator, media redirects, FAQ, listing statistics and captions');
   assert(await mobile.locator('.gallery img').first().evaluate(async img => {await img.decode(); return img.naturalWidth>0;}));
   await mobile.locator('details').filter({has:mobile.locator('a[download]')}).locator('summary').click();
   const [download] = await Promise.all([mobile.waitForEvent('download'),mobile.locator('a[download]').first().click()]);

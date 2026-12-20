@@ -85,13 +85,14 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/browser/node_modules" node rust/checks/browser.cjs
 
       - name: Verify published catalog, page and cover via read-only requests
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft)
         run: |
           CATALOG=cloudflare DATABASE_PATH=:memory: ./target/debug/chantakorn &
           site=$!
           trap 'kill "$site"' EXIT
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:3000/health | jq -e '.service=="chantakorn-rust"'
           node rust/checks/catalog.cjs
+
   storage:
     runs-on: ubuntu-latest
     timeout-minutes: 15
