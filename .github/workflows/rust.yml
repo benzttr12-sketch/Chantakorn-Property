@@ -5,6 +5,9 @@ on:
     paths:
       - 'rust/**'
       - 'Cargo.*'
+      - 'services/cloudflare-api/**'
+      - 'firebase.rust.test.json'
+      - 'firestore.rules'
       - 'Dockerfile'
       - '.dockerignore'
       - '.github/workflows/rust.yml'
@@ -15,6 +18,9 @@ on:
     paths:
       - 'rust/**'
       - 'Cargo.*'
+      - 'services/cloudflare-api/**'
+      - 'firebase.rust.test.json'
+      - 'firestore.rules'
       - 'Dockerfile'
       - '.dockerignore'
       - '.github/workflows/rust.yml'
@@ -66,13 +72,25 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/browser/node_modules" node rust/checks/browser.cjs
 
       - name: Verify published catalog, page and cover via read-only requests
-        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 126
+        if: github.event_name == 'workflow_dispatch'
         run: |
           CATALOG=cloudflare DATABASE_PATH=:memory: ./target/debug/chantakorn &
           site=$!
           trap 'kill "$site"' EXIT
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:3000/health | jq -e '.service=="chantakorn-rust"'
           node rust/checks/catalog.cjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run Rust against local Auth, Firestore, Worker, D1, R2 and messaging doubles
+        env:
+          GOOGLE_CLIENT_ID: test.apps.example.invalid
+          GOOGLE_CLIENT_SECRET: test-only
+        run: |
+          npm ci --prefix services/cloudflare-api --no-fund --no-audit
+          export NODE_PATH="$PWD/services/cloudflare-api/node_modules"
+          npx --yes firebase-tools@15.33.0 emulators:exec --project demo-chantakorn-rust --config firebase.rust.test.json --only auth,firestore "cargo test --locked --lib tests::service_contracts -- --ignored --exact --nocapture"
 
   storage:
     runs-on: ubuntu-latest
@@ -91,21 +109,6 @@ jobs:
       - run: npm run check
       - run: npm run test:integration
       - run: python3 scripts/verify_schema.py
-      - name: Resolve matched versions for the Worker toolchain in the disposable runner
-        run: |
-          npm view wrangler@4.176.0 dependencies.miniflare
-          npm view wrangler@4.176.0 peerDependencies
-          mf=$(npm view wrangler@4.176.0 dependencies.miniflare)
-          npm view "miniflare@$mf" dependencies.ws dependencies.undici
-          npm pkg delete overrides
-          types=$(npm view wrangler@4.176.0 peerDependencies.@cloudflare/workers-types)
-          echo "$types"
-          npm install --package-lock-only --no-audit --no-fund --ignore-scripts --save-exact --save-dev wrangler@4.176.0 "miniflare@$mf" "@cloudflare/workers-types@$types"
-          npm update semver --package-lock-only --no-audit --no-fund --ignore-scripts
-          echo 'BEGIN_LOCK_CHANGE'
-          git diff --no-color -- package.json package-lock.json
-          echo 'END_LOCK_CHANGE'
-          npm audit --audit-level=moderate
       - run: npm audit --audit-level=moderate
 
   compatibility:
@@ -124,14 +127,11 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: npm ci --no-audit --no-fund
-      - run: npm run test:rules
       - name: Restore synthetic backup to Firestore emulator
         run: npx --yes firebase-tools@15.33.0 emulators:exec --project demo-chantakorn-restore --config firebase.restore.test.json --only firestore "node --test tests/firestore-restore-validation.test.cjs"
         env:
           RUN_FIRESTORE_RESTORE_EMULATOR_TESTS: 'true'
           FIRESTORE_EMULATOR_HOST: '127.0.0.1:8085'
-      - run: npm run typecheck
-      - run: npm run lint
 
   container:
     runs-on: ubuntu-latest

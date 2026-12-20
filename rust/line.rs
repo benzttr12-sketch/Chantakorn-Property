@@ -32,7 +32,7 @@ async fn account(a: &App) -> Res<()> {
     }
     let data = catalog::json_body(
         a.http
-            .get("https://api.line.me/v2/bot/info")
+            .get(format!("{LINE_BOT}/info"))
             .bearer_auth(&a.line_token)
             .send()
             .await?,
@@ -49,7 +49,7 @@ async fn send(a: &App, kind: &str, payload: V, key: Option<&str>) -> Res<()> {
     }
     let mut req = a
         .http
-        .post(format!("https://api.line.me/v2/bot/message/{kind}"))
+        .post(format!("{LINE_BOT}/message/{kind}"))
         .bearer_auth(&a.line_token)
         .json(&payload);
     if let Some(key) = key {

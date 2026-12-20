@@ -464,3 +464,36 @@ async fn private_draft_and_status_are_never_exposed() {
         assert_eq!(call(&a, "GET", path, "", "").await.0, 403);
     }
 }
+
+#[tokio::test]
+#[ignore = "run under the local Firebase emulators with the Worker test dependencies installed"]
+async fn service_contracts() {
+    assert_eq!(setting("GCLOUD_PROJECT"), "demo-chantakorn-rust");
+    assert_eq!(setting("FIRESTORE_EMULATOR_HOST"), "127.0.0.1:8085");
+    assert_eq!(setting("FIREBASE_AUTH_EMULATOR_HOST"), "127.0.0.1:9099");
+    let mut a = Context::new(":memory:", "https://admin.example.test".into(), "local".into());
+    let ctx = Arc::get_mut(&mut a).unwrap();
+    ctx.project = "demo-chantakorn-rust".into();
+    ctx.database = "(default)".into();
+    ctx.firebase = Some("demo-key".into());
+    ctx.worker = Some("http://127.0.0.1:3521".into());
+    ctx.writes = true;
+    ctx.line_admin = "test-inbox".into();
+    ctx.line_token = "local-token".into();
+    ctx.line_secret = "local-secret".into();
+    let token = std::env::temp_dir().join(uid());
+    std::fs::write(&token, "owner").unwrap();
+    ctx.server_token = Some(token.to_string_lossy().into_owned());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:3520").await.unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app(a)).await.unwrap() });
+    let status = tokio::task::spawn_blocking(|| {
+        std::process::Command::new("node")
+            .arg("rust/checks/services.cjs")
+            .status()
+    })
+    .await
+    .unwrap();
+    server.abort();
+    std::fs::remove_file(token).unwrap();
+    assert!(status.unwrap().success());
+}

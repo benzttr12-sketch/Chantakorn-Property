@@ -53,7 +53,7 @@ fn local(a: &App, id: &str) -> Res<User> {
 }
 fn profile_url(a: &App, id: &str) -> String {
     format!(
-        "https://firestore.googleapis.com/v1/projects/{}/databases/{}/documents/profiles/{id}",
+        "{FIRESTORE}/projects/{}/databases/{}/documents/profiles/{id}",
         a.project, a.database
     )
 }
@@ -61,9 +61,7 @@ async fn firebase(a: &App, action: &str, payload: V) -> Res<V> {
     let key = a.firebase.as_ref().ok_or(DOWN)?;
     let res = a
         .http
-        .post(format!(
-            "https://identitytoolkit.googleapis.com/v1/accounts:{action}"
-        ))
+        .post(format!("{IDENTITY}/accounts:{action}"))
         .query(&[("key", key)])
         .json(&payload)
         .send()
@@ -429,7 +427,7 @@ async fn google_callback(State(a): State<App>, h: HeaderMap, Query(q): Query<Fie
     let code = required(val(&q, "code"), 2048)?;
     let r = a
         .http
-        .post("https://oauth2.googleapis.com/token")
+        .post(GOOGLE_TOKEN)
         .form(&[
             ("code", code),
             ("client_id", &client),

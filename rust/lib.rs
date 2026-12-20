@@ -18,6 +18,28 @@ use std::{
 use tower_http::services::{ServeDir, ServeFile};
 use uuid::Uuid;
 
+// Test binaries can only send credentials to the local emulators.
+const FIRESTORE: &str = if cfg!(test) {
+    "http://127.0.0.1:8085/v1"
+} else {
+    "https://firestore.googleapis.com/v1"
+};
+const IDENTITY: &str = if cfg!(test) {
+    "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1"
+} else {
+    "https://identitytoolkit.googleapis.com/v1"
+};
+const LINE_BOT: &str = if cfg!(test) {
+    "http://127.0.0.1:3521/v2/bot"
+} else {
+    "https://api.line.me/v2/bot"
+};
+const GOOGLE_TOKEN: &str = if cfg!(test) {
+    "http://127.0.0.1:3521/token"
+} else {
+    "https://oauth2.googleapis.com/token"
+};
+
 mod admin;
 pub mod area;
 pub mod auth;

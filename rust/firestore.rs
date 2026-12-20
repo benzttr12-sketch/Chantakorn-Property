@@ -10,7 +10,7 @@ fn root(a: &App) -> String {
     format!("projects/{}/databases/{}/documents", a.project, a.database)
 }
 fn url(a: &App, path: &str) -> String {
-    format!("https://firestore.googleapis.com/v1/{}/{path}", root(a))
+    format!("{FIRESTORE}/{}/{path}", root(a))
 }
 async fn server(a: &App) -> Res<String> {
     let path = a.server_token.as_ref().ok_or(DOWN)?;
@@ -187,7 +187,7 @@ pub async fn submit(a: &App, v: &V, photos: &[(String, Vec<u8>)]) -> Res<()> {
     }
     let res = a
         .http
-        .post(format!("https://firestore.googleapis.com/v1/{base}:commit"))
+        .post(format!("{FIRESTORE}/{base}:commit"))
         .bearer_auth(server(a).await?)
         .header("content-type", "application/json")
         .body(body)
