@@ -57,6 +57,58 @@ jobs:
           curl -fsS http://127.0.0.1:3000/fonts/prompt-thai-400.woff2 -o /tmp/thai.woff2
           test -s /tmp/thai.woff2
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+      - name: Exercise Chrome against the running Rust site
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node rust/checks/browser.cjs
+
+  storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/cloudflare-api
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+      - run: npm ci --no-fund --no-audit
+      - run: npm run check
+      - run: npm run test:integration
+      - run: python3 scripts/verify_schema.py
+      - run: npm audit --audit-level=moderate
+
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:rules
+      - name: Restore synthetic backup to Firestore emulator
+        run: npx --yes firebase-tools@15.33.0 emulators:exec --project demo-chantakorn-restore --config firebase.restore.test.json --only firestore "node --test tests/firestore-restore-validation.test.cjs"
+        env:
+          RUN_FIRESTORE_RESTORE_EMULATOR_TESTS: 'true'
+          FIRESTORE_EMULATOR_HOST: '127.0.0.1:8085'
+      - run: npm run typecheck
+      - run: npm run lint
+
   container:
     runs-on: ubuntu-latest
     timeout-minutes: 20
