@@ -1,12 +1,31 @@
 name: Rust site
 on:
   push:
-    branches: [codex/rust-chantakorn-fullstack]
-    paths: ['rust/**', 'Cargo.*', '.github/workflows/rust.yml']
+    branches: [main]
+    paths:
+      - 'rust/**'
+      - 'Cargo.*'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.github/workflows/rust.yml'
+      - 'public/**'
+      - 'src/data/songkhla-land-index.json'
+      - 'src/lib/line-recovery/**'
   pull_request:
-    paths: ['rust/**', 'Cargo.*', '.github/workflows/rust.yml']
+    paths:
+      - 'rust/**'
+      - 'Cargo.*'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.github/workflows/rust.yml'
+      - 'public/**'
+      - 'src/data/songkhla-land-index.json'
+      - 'src/lib/line-recovery/**'
+  workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   rust:
     runs-on: ubuntu-latest
@@ -15,62 +34,40 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
       - uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
             target
-          key: rust-${{ runner.os }}-${{ hashFiles('Cargo.toml') }}-${{ github.sha }}
-          restore-keys: rust-${{ runner.os }}-${{ hashFiles('Cargo.toml') }}-
+          key: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('rust/**') }}
+          restore-keys: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-
       - run: cargo test --locked --all-targets
       - run: cargo check --release --locked
-      - name: Smoke test the Rust executable
+      - name: Check the running server without external credentials
         run: |
           cargo build --locked
           CATALOG=local DATABASE_PATH=:memory: ./target/debug/chantakorn &
           site=$!
           trap 'kill "$site"' EXIT
-          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:3000/health
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:3000/health | jq -e '.ok'
           test "$(curl -sS -o /dev/null -w '%{http_code}' 'http://127.0.0.1:3000/properties/detail/?slug=missing')" = 404
           curl -fsS http://127.0.0.1:3000/land-valuation/ | grep -q 'ค้นหาราคาประเมิน'
-          google-chrome --virtual-time-budget=1200 --headless --disable-gpu --disable-background-networking --window-size=390,890 --screenshot=/tmp/ck-home.png http://127.0.0.1:3000/
-          echo 'START_CK_SCREEN'
-          base64 /tmp/ck-home.png
-          echo 'END_CK_SCREEN'
-      - name: Check public listings from the Rust server (read only)
-        if: github.event_name == 'push'
-        continue-on-error: true
-        run: |
-          BIND=127.0.0.1:3100 CATALOG=cloudflare DATABASE_PATH=:memory: ./target/debug/chantakorn &
-          site=$!
-          trap 'kill "$site"' EXIT
-          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:3100/health >/dev/null
-          curl -fsS 'http://127.0.0.1:3100/api/properties?sortBy=newest' >/tmp/public-catalog.json
-          jq -e '.properties | length > 0' /tmp/public-catalog.json
-          jq -e 'all(.properties[]; .published == true and (.internal_notes == null))' /tmp/public-catalog.json
-          code=$(jq -r '.properties[0].code // .properties[0].id' /tmp/public-catalog.json)
-          curl -fsS "http://127.0.0.1:3100/properties/$code" -o /tmp/listing.html
-          grep -q 'og:title' /tmp/listing.html
-          grep -q 'og:image' /tmp/listing.html
-          media=$(jq -r '.properties[0].images[0] // empty' /tmp/public-catalog.json)
-          case "$media" in
-            https://chantakorn-property-api.chantakorn-property.workers.dev/v1/media/properties/*)
-              curl --fail --silent --show-error --max-time 12 --max-filesize 3000000 -o /tmp/public-photo -w '%{content_type}' "$media" | grep -q '^image/'
-              test -s /tmp/public-photo && echo "Public media downloaded"
-              ;;
-          esac
-      - name: Save dependency resolution and formatted sources
-        if: always()
-        run: |
-          cargo fmt --all
-          echo 'START_FORMATTED_RUST'
-          tar czf - Cargo.lock rust/*.rs | base64
-          echo 'END_FORMATTED_RUST'
-      - uses: actions/upload-artifact@v4
-        if: always()
+          curl -fsS http://127.0.0.1:3000/fonts/prompt-thai-400.woff2 -o /tmp/thai.woff2
+          test -s /tmp/thai.woff2
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
         with:
-          name: rust-sources
-          path: |
-            Cargo.lock
-            rust/**/*.rs
-          retention-days: 2
+          persist-credentials: false
+      - name: Build and check the release image
+        run: |
+          docker build -t chantakorn-test .
+          docker run -d --rm --name check-site -p 127.0.0.1:3000:3000 -e CATALOG=local chantakorn-test
+          trap 'docker stop check-site' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:3000/health | jq -e '.ok'
+          curl -fsS 'http://127.0.0.1:3000/land-valuation?map1=5021&map2=4&map3=4266&landNo=78&rai=1' | grep -q '180000.00'

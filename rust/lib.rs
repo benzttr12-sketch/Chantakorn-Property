@@ -293,7 +293,8 @@ async fn guard(State(a): State<App>, req: Request, next: Next) -> Web {
     };
     h.insert("cache-control", cache.parse().unwrap());
     h.insert("x-content-type-options", "nosniff".parse().unwrap());
-    h.entry("referrer-policy").or_insert("strict-origin-when-cross-origin".parse().unwrap());
+    h.entry("referrer-policy")
+        .or_insert("strict-origin-when-cross-origin".parse().unwrap());
     h.insert("content-security-policy","default-src 'self'; style-src 'self'; img-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'".parse().unwrap());
     Ok(response)
 }
