@@ -80,7 +80,35 @@ async function run() {
   await visit(mobile, '/admin', 403);
   console.log('PASS accounts, profile persistence and member permissions');
   await login(admin);
+  await visit(admin, '/admin/users');
+  const userForm = admin.locator('form').filter({hasText:member.email});
+  await submit(admin,userForm,{role:'AGENT'},'/admin/users');
+  await visit(mobile,'/admin');
+  await visit(mobile,'/admin/inquiries');
+  for (const path of ['users','settings','properties/new','portfolio']) await visit(mobile,'/admin/'+path,403);
+  await submit(admin,userForm,{role:'USER'},'/admin/users');
+  await visit(mobile,'/admin',403);
+  const agent = 'นายหน้าทดสอบ';
+  for (const [key,page,fields] of [
+    ['agents','/about',{name:agent,phone}],
+    ['settings','/contact',{title:'ข้อมูลติดต่อทดสอบ'}],
+    ['reviews','/',{title:'รีวิวทดสอบ'}],
+    ['portfolio','/portfolio',{title:'ผลงานทดสอบ',completedOn:'2026-01-02'}],
+    ['work-phases',null,{title:'ขั้นตอนทดสอบ'}]
+  ]) {
+    const path = '/admin/'+key;
+    await visit(admin,path);
+    if(key!=='agents') fields.description = 'ข้อมูลจำลอง';
+    await submit(admin,admin.locator('form').first(),{...fields,published:true},path);
+    if(page){
+      await visit(mobile,page);
+      assert((await mobile.locator('body').innerText()).includes(fields.title || fields.name));
+    } else assert.equal(await admin.locator('form').nth(1).locator('[name=title]').inputValue(),fields.title);
+  }
+  await visit(admin,'/admin/valuation');
+  console.log('PASS role changes, agent restrictions, team, settings, reviews, portfolio and work phases');
   await visit(admin, '/admin/properties/new');
+  await admin.locator('[name=agent_id]').selectOption({label:agent});
   const land = { district:'หาดใหญ่', rai:'๑',ngan:'๓',wah:'๙๕' };
   await submit(admin, admin.locator('form'), {...land,title,price:'๘.๕ ล้านบาท',internal_notes:'STAFF_ONLY',
     description:'สำหรับการทดสอบเท่านั้น',photos:photo}, '/admin/properties');
@@ -100,6 +128,9 @@ async function run() {
   const detail = await card.getAttribute('href');
   await visit(mobile, detail);
   await fits(mobile);
+  assert((await mobile.locator('body').innerText()).includes(agent));
+  await visit(admin,'/admin/automation');
+  assert((await admin.locator('textarea').first().inputValue()).includes(detail));
   assert(!(await mobile.content()).includes('STAFF_ONLY'));
   assert(await mobile.locator('.gallery img').first().evaluate(async img => {await img.decode(); return img.naturalWidth>0;}));
   await mobile.locator('details').filter({has:mobile.locator('a[download]')}).locator('summary').click();

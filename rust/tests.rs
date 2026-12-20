@@ -471,7 +471,11 @@ async fn service_contracts() {
     assert_eq!(setting("GCLOUD_PROJECT"), "demo-chantakorn-rust");
     assert_eq!(setting("FIRESTORE_EMULATOR_HOST"), "127.0.0.1:8085");
     assert_eq!(setting("FIREBASE_AUTH_EMULATOR_HOST"), "127.0.0.1:9099");
-    let mut a = Context::new(":memory:", "https://admin.example.test".into(), "local".into());
+    let mut a = Context::new(
+        ":memory:",
+        "https://admin.example.test".into(),
+        "local".into(),
+    );
     let ctx = Arc::get_mut(&mut a).unwrap();
     ctx.project = "demo-chantakorn-rust".into();
     ctx.database = "(default)".into();
@@ -484,7 +488,9 @@ async fn service_contracts() {
     let token = std::env::temp_dir().join(uid());
     std::fs::write(&token, "owner").unwrap();
     ctx.server_token = Some(token.to_string_lossy().into_owned());
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:3520").await.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:3520")
+        .await
+        .unwrap();
     let server = tokio::spawn(async move { axum::serve(listener, app(a)).await.unwrap() });
     let status = tokio::task::spawn_blocking(|| {
         std::process::Command::new("node")
