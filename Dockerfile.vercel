@@ -1,0 +1,16 @@
+FROM rust:1-bookworm AS build
+WORKDIR /build
+COPY Cargo.toml Cargo.lock ./
+COPY rust/ rust/
+COPY src/data/songkhla-land-index.json src/data/
+COPY src/lib/line-recovery/menu.json src/lib/line-recovery/
+RUN cargo build --release --locked --bin chantakorn-demo
+
+FROM debian:bookworm-slim
+WORKDIR /app
+COPY --from=build /build/target/release/chantakorn-demo /usr/local/bin/chantakorn-demo
+COPY public/ public/
+COPY rust/fonts/ rust/fonts/
+USER 10001:10001
+EXPOSE 80
+ENTRYPOINT ["/usr/local/bin/chantakorn-demo", "--catalog-preview"]
