@@ -55,6 +55,13 @@ jobs:
         run: |
           cargo build --locked
           node rust/checks/demo.cjs ./target/debug/chantakorn-demo
+          if env -i ./target/debug/chantakorn check-staging 2> "$RUNNER_TEMP/staging.log"; then exit 1; fi
+          grep -q STAGING_SITE_ORIGIN "$RUNNER_TEMP/staging.log"
+          if env -i STAGING_SITE_ORIGIN=https://chantakornproperty.com \
+            STAGING_NEXT_PUBLIC_CLOUDFLARE_API_ORIGIN=https://worker.example.invalid \
+            STAGING_NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-chantakorn STAGING_LINE_OA_ID=@example \
+            ./target/debug/chantakorn check-staging 2> "$RUNNER_TEMP/staging.log"; then exit 1; fi
+          grep -q 'use separate HTTPS staging' "$RUNNER_TEMP/staging.log"
           CATALOG=local DATABASE_PATH=:memory: ./target/debug/chantakorn &
           site=$!
           trap 'kill "$site"' EXIT

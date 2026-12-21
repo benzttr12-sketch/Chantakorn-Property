@@ -9,12 +9,24 @@ async fn main() {
         .unwrap_or_else(|_| "127.0.0.1:3000".into())
         .parse()
         .expect("BIND");
-    let state = Context::new(
-        &env::var("DATABASE_PATH").unwrap_or_else(|_| "chantakorn.sqlite3".into()),
-        env::var("SITE_ORIGIN").unwrap_or_else(|_| format!("http://{addr}")),
-        env::var("CATALOG").unwrap_or_else(|_| "cloudflare".into()),
-    );
-    if env::args().nth(1).as_deref() == Some("init-admin") {
+    let command = env::args().nth(1);
+    let state = match command.as_deref() {
+        Some("staging" | "check-staging") => {
+            let state = Context::staging().await.expect("staging checks failed");
+            println!("Staging read checks passed. No test messages or records sent.");
+            if command.as_deref() == Some("check-staging") {
+                return;
+            }
+            state
+        }
+        None | Some("init-admin") => Context::new(
+            &env::var("DATABASE_PATH").unwrap_or_else(|_| "chantakorn.sqlite3".into()),
+            env::var("SITE_ORIGIN").unwrap_or_else(|_| format!("http://{addr}")),
+            env::var("CATALOG").unwrap_or_else(|_| "cloudflare".into()),
+        ),
+        _ => panic!("unknown command"),
+    };
+    if command.as_deref() == Some("init-admin") {
         chantakorn::auth::bootstrap(&state)
             .await
             .expect("Admin initialization failed");

@@ -21,7 +21,9 @@ fn shell(title: &str, body: Markup, meta: Option<(&App, &V)>) -> Response {
             }
         }
         body{
-            @if view_mode()==Mode::Demo{
+            @if view_mode()==Mode::Staging{
+                div.test-notice role="status"{"ระบบทดสอบบริการภายนอก · ใช้บัญชีและข้อมูลสำหรับทดสอบเท่านั้น"}
+            } @else if view_mode()==Mode::Demo{
                 div.test-notice role="status"{"ระบบทดสอบในเครื่อง · ใช้ข้อมูลสมมติเท่านั้น ข้อมูลทั้งหมดจะหายเมื่อปิดโปรแกรม"}
             } @else if view_mode()==Mode::Preview{
                 div.test-notice role="status"{"ตัวอย่างเว็บ Rust · ดูประกาศได้อย่างเดียว ปิดการส่งข้อมูลและเข้าสู่ระบบ"}

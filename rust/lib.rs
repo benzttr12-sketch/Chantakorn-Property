@@ -50,6 +50,7 @@ mod leads;
 mod line;
 mod recovery;
 mod screens;
+mod staging;
 mod utilities;
 
 type Fields = BTreeMap<String, String>;
@@ -87,6 +88,7 @@ enum Mode {
     Site,
     Demo,
     Preview,
+    Staging,
 }
 tokio::task_local! {
     static VIEW_MODE: Mode;
@@ -170,10 +172,10 @@ impl Context {
     fn open(path: &str, origin: String, catalog: String, mode: Mode) -> App {
         // The test launchers must never inherit Firebase, LINE or database settings.
         let read_env = |key: &str| {
-            if mode == Mode::Site {
-                env::var(key).ok()
-            } else {
-                None
+            match mode {
+                Mode::Site => env::var(key).ok(),
+                Mode::Staging => env::var(format!("STAGING_{key}")).ok(),
+                _ => None,
             }
         };
         let setting = |key: &str| read_env(key).unwrap_or_default().trim().to_owned();
@@ -326,6 +328,14 @@ async fn guard(State(a): State<App>, req: Request, next: Next) -> Web {
             return Err(MISSING);
         }
     }
+    if a.mode == Mode::Staging
+        && matches!(
+            path,
+            "/api/line/broadcast" | "/api/line/restore-rich-menu" | "/api/line/transition-rich-menu"
+        )
+    {
+        return Err(DENIED);
+    }
     if a.mode == Mode::Demo && path == "/api/resolve-maps" {
         return Err(DENIED);
     }
@@ -413,6 +423,7 @@ pub fn app(a: App) -> Router {
                     Mode::Site => "site",
                     Mode::Demo => "local-demo",
                     Mode::Preview => "read-only",
+                    Mode::Staging => "staging",
                 };
                 Json(json!({"ok":true,"service":"chantakorn-rust","mode":mode}))
             }),

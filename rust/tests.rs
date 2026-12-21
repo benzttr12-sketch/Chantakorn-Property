@@ -558,3 +558,19 @@ async fn preview_is_read_only() {
         }
     }
 }
+
+#[tokio::test]
+async fn staging_disallows_broadcast_and_menu_changes() {
+    let mut a = local();
+    Arc::get_mut(&mut a).unwrap().mode = Mode::Staging;
+    let cookie = admin_session(&a);
+    for path in [
+        "/api/line/broadcast",
+        "/api/line/transition-rich-menu",
+        "/api/line/restore-rich-menu",
+    ] {
+        assert_eq!(call(&a, "POST", path, "{}", &cookie).await.0, 403);
+    }
+    let (_, body, _) = call(&a, "GET", "/health", "", "").await;
+    assert!(body.contains("staging"));
+}

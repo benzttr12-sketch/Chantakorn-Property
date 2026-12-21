@@ -23,10 +23,17 @@ pub fn caption(a: &App, p: &V) -> String {
 fn status(a: &App) -> V {
     let configured = !a.line_token.is_empty() && !a.line_secret.is_empty();
     json!({"service":"Chantakorn Property","status":if configured{"configured"}else{"configuration_required"},"configured":configured,"buildRevision":setting("APP_BUILD_SHA"),
-        "credentialValidation":"presence_only","lineId":OA,"officialLineOaUrl":screens::LINE,"webhookEndpoint":format!("{}/api/line/webhook",a.origin),
+        "credentialValidation":"presence_only","lineId":expected_oa(a),"officialLineOaUrl":if a.mode==Mode::Staging{""}else{screens::LINE},"webhookEndpoint":format!("{}/api/line/webhook",a.origin),
         "isChannelAccessTokenConfigured":!a.line_token.is_empty(),"isChannelSecretConfigured":!a.line_secret.is_empty()})
 }
-async fn account(a: &App) -> Res<()> {
+pub(crate) fn expected_oa(a: &App) -> String {
+    if a.mode == Mode::Staging {
+        setting("STAGING_LINE_OA_ID")
+    } else {
+        OA.into()
+    }
+}
+pub(crate) async fn account(a: &App) -> Res<()> {
     if a.line_token.is_empty() {
         return Err(DOWN);
     }
@@ -38,7 +45,11 @@ async fn account(a: &App) -> Res<()> {
             .await?,
     )
     .await?;
-    if data["basicId"] != OA && data["premiumId"] != OA {
+    let expected = expected_oa(a);
+    if a.mode == Mode::Staging && (data["basicId"] == OA || data["premiumId"] == OA) {
+        return Err(DENIED);
+    }
+    if data["basicId"] != expected && data["premiumId"] != expected {
         return Err(DENIED);
     }
     Ok(())
@@ -231,7 +242,7 @@ async fn preview(a: &App, id: &str) -> Res<(V, String, String)> {
 }
 async fn broadcast(State(a): State<App>, h: HeaderMap, Json(body): Json<V>) -> Web {
     auth::staff(&a, &h, true).await?;
-    if setting("ALLOW_LINE_BROADCAST") != "1" {
+    if a.mode == Mode::Staging || setting("ALLOW_LINE_BROADCAST") != "1" {
         return Err(DENIED);
     }
     let key = s(&body, "retryKey");

@@ -378,9 +378,15 @@ async fn profile(State(a): State<App>, h: HeaderMap) -> Web {
         }},
     ))
 }
-fn google_config(a: &App) -> Res<(String, String)> {
-    let key = setting("GOOGLE_CLIENT_ID");
-    let secret = setting("GOOGLE_CLIENT_SECRET");
+pub(crate) fn google_config(a: &App) -> Res<(String, String)> {
+    let (key, secret) = if a.mode == Mode::Staging {
+        (
+            setting("STAGING_GOOGLE_CLIENT_ID"),
+            setting("STAGING_GOOGLE_CLIENT_SECRET"),
+        )
+    } else {
+        (setting("GOOGLE_CLIENT_ID"), setting("GOOGLE_CLIENT_SECRET"))
+    };
     if a.firebase.is_none() || key.is_empty() || secret.is_empty() {
         return Err(MISSING);
     }
