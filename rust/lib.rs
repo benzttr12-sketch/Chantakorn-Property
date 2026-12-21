@@ -171,12 +171,10 @@ impl Context {
 
     fn open(path: &str, origin: String, catalog: String, mode: Mode) -> App {
         // The test launchers must never inherit Firebase, LINE or database settings.
-        let read_env = |key: &str| {
-            match mode {
-                Mode::Site => env::var(key).ok(),
-                Mode::Staging => env::var(format!("STAGING_{key}")).ok(),
-                _ => None,
-            }
+        let read_env = |key: &str| match mode {
+            Mode::Site => env::var(key).ok(),
+            Mode::Staging => env::var(format!("STAGING_{key}")).ok(),
+            _ => None,
         };
         let setting = |key: &str| read_env(key).unwrap_or_default().trim().to_owned();
         assert!(
@@ -331,7 +329,9 @@ async fn guard(State(a): State<App>, req: Request, next: Next) -> Web {
     if a.mode == Mode::Staging
         && matches!(
             path,
-            "/api/line/broadcast" | "/api/line/restore-rich-menu" | "/api/line/transition-rich-menu"
+            "/api/line/broadcast"
+                | "/api/line/restore-rich-menu"
+                | "/api/line/transition-rich-menu"
         )
     {
         return Err(DENIED);
