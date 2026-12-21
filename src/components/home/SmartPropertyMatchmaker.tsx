@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { locationFilters } from '@/lib/property-search';
 import { 
   Compass, 
   Home, 
@@ -42,7 +43,7 @@ export default function SmartPropertyMatchmaker() {
     },
     {
       id: 'investment',
-      title: 'ลงทุนปล่อยเช่า / เกร็งกำไร',
+      title: 'ลงทุนปล่อยเช่า / เก็งกำไร',
       subtitle: 'คอนโดใกล้มหาวิทยาลัย ตึกแถวค้าขาย',
       icon: TrendingUp,
       tag: 'ผลตอบแทนสูง',
@@ -64,7 +65,7 @@ export default function SmartPropertyMatchmaker() {
   ];
 
   const zones = [
-    { id: 'ม.อ.', name: 'โซน ม.อ. – คอหงส์ – ปุณณกัณฑ์', desc: 'ใกล้มหาวิทยาลัยสงขลานครินทร์ รพ.สงขลานครินทร์' },
+    { id: 'คอหงส์', name: 'โซน ม.อ. – คอหงส์ – ปุณณกัณฑ์', desc: 'ใกล้มหาวิทยาลัยสงขลานครินทร์ รพ.สงขลานครินทร์' },
     { id: 'หาดใหญ่', name: 'โซนในเมือง – เซ็นทรัล – คลองเรียน', desc: 'ศูนย์กลางธุรกิจ เดินทางสะดวก ใกล้ห้างดัง' },
     { id: 'สนามบิน', name: 'โซนสนามบิน – คลองหอยโข่ง – หาดใหญ่ใน', desc: 'เงียบสงบ ใกล้สนามบินนานาชาติหาดใหญ่' },
     { id: 'คลองแห', name: 'โซนคลองแห – ลพบุรีราเมศวร์ – บิ๊กซี', desc: 'ย่านที่อยู่อาศัยใหม่ ใกล้ตลาดน้ำคลองแห' },
@@ -73,7 +74,7 @@ export default function SmartPropertyMatchmaker() {
   ];
 
   const budgets = [
-    { id: 'under2m', label: 'ต่ำกว่า 2 ล้านบาท', desc: 'เหมาะสำหรับเริ่มต้น คอนโด ทาวน์โฮมกะทัดรัด' },
+    { id: 'under2m', label: 'ไม่เกิน 2 ล้านบาท', desc: 'เหมาะสำหรับเริ่มต้น คอนโด ทาวน์โฮมกะทัดรัด' },
     { id: '2m-4m', label: '2.0 – 4.0 ล้านบาท', desc: 'ช่วงราคายอดนิยม บ้านเดี่ยว ทาวน์โฮม 2 ชั้น' },
     { id: '4m-8m', label: '4.0 – 8.0 ล้านบาท', desc: 'บ้านเดี่ยวแปลงใหญ่ อาคารพาณิชย์ทำเลทอง' },
     { id: 'above8m', label: '8 ล้านบาทขึ้นไป', desc: 'พูลวิลล่า คฤหาสน์หรู หรือที่ดินแปลงใหญ่' },
@@ -95,12 +96,18 @@ export default function SmartPropertyMatchmaker() {
   };
 
   const handleFinish = () => {
-    const params = new URLSearchParams();
+    const params = new URLSearchParams({ status: 'sale' });
     if (answers.goal && answers.goal !== 'consignment') {
       params.set('type', answers.goal);
     }
     if (answers.zone && answers.zone !== 'all') {
-      params.set('district', answers.zone);
+      if (answers.zone === 'สนามบิน') {
+        params.set('searchQuery', answers.zone);
+      } else {
+        const area = locationFilters(answers.zone);
+        params.set('district', area.district);
+        if (area.subdistrict) params.set('subdistrict', area.subdistrict);
+      }
     }
     if (answers.budget === 'under2m') {
       params.set('maxPrice', '2000000');
@@ -115,7 +122,7 @@ export default function SmartPropertyMatchmaker() {
     }
 
     if (answers.goal === 'consignment') {
-      router.push('/services');
+      router.push('/services#consignment');
     } else {
       router.push(`/properties?${params.toString()}`);
     }
@@ -294,11 +301,11 @@ export default function SmartPropertyMatchmaker() {
         <div className="relative z-10 animate-fadeIn bg-white/10 rounded-2xl p-6 border border-gold-400/40 backdrop-blur-md">
           <div className="flex items-center space-x-2 text-gold-400 text-xs font-bold mb-2">
             <CheckCircle2 className="w-4 h-4" />
-            <span>จับคู่คุณลักษณะอสังหาริมทรัพย์เรียบร้อยแล้ว</span>
+            <span>สรุปตัวเลือกของคุณ</span>
           </div>
 
           <h4 className="text-2xl font-black text-white mb-4">
-            พบอสังหาริมทรัพย์ที่ตรงกับความต้องการของคุณ!
+            {answers.goal === 'consignment' ? 'ดูข้อมูลบริการขายฝาก' : 'พร้อมค้นหาทรัพย์ตามเงื่อนไขนี้'}
           </h4>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6 text-xs">
@@ -328,7 +335,7 @@ export default function SmartPropertyMatchmaker() {
               onClick={handleFinish}
               className="px-8 py-3.5 bg-linear-to-r/srgb from-gold-400 to-amber-500 hover:from-gold-300 hover:to-gold-400 text-navy-950 font-black text-sm rounded-xl shadow-lg flex items-center space-x-2 transition-all transform hover:-translate-y-0.5 cursor-pointer"
             >
-              <span>ดูรายการทรัพย์ที่ตรงกับผลลัพธ์</span>
+              <span>{answers.goal === 'consignment' ? 'ดูบริการขายฝาก' : 'ค้นหาทรัพย์'}</span>
               <ArrowRight className="w-4 h-4 text-navy-950 stroke-[2.5]" />
             </button>
 

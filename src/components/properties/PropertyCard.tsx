@@ -83,7 +83,7 @@ export default function PropertyCard({
 
   const statusBadge = getPropertyStatusBadge(status);
   const photos = Array.from(new Set([coverImage, ...images])).filter(image => image && !failedImages.includes(image));
-  const imageCount = homePreview ? photos.length : images.length || (coverImage ? 1 : 0);
+  const imageCount = photos.length;
   const current = Math.min(photoIndex, Math.max(0, photos.length - 1));
   const displayImage = photos[current];
   const sizeLabel = homePreview && landSize > 0 && landSize <= 1e9

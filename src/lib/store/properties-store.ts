@@ -135,7 +135,7 @@ function rowToProperty(property: Property): Property {
   };
 }
 
-function filterProperties(properties: Property[], filters?: PropertyFilters): Property[] {
+export function filterProperties(properties: Property[], filters?: PropertyFilters): Property[] {
   const contains = (value: string | undefined, needle: string) => (value || '').toLowerCase().includes(needle.toLowerCase());
   const results = properties.filter(property => {
     if (filters?.type && filters.type !== 'all' && property.property_type !== filters.type) return false;

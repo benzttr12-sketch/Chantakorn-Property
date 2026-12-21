@@ -333,6 +333,12 @@
 }
 
 /* Keep floating controls above the mobile navigation and home indicator. */
+.property-contact-dock { bottom: calc(4.125rem + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 767px) {
+  /* The listing already has its own LINE action. Leave the booking button accessible. */
+  body:has(.property-contact-dock) .mobile-line-dock { display: none; }
+  body:has(.property-contact-dock) .mobile-compare-dock { bottom: calc(8.75rem + env(safe-area-inset-bottom, 0px)); }
+}
 .mobile-bottom-nav { padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)); }
 .mobile-compare-dock, .mobile-line-dock { bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
 .mobile-line-dock[data-compare-active="true"] { bottom: calc(14rem + env(safe-area-inset-bottom, 0px)); }

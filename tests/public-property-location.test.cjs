@@ -88,7 +88,7 @@ function component(file, initialProps, overrides = {}, runEffects = false) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, esModuleInterop: true },
   }).outputText;
   vm.runInNewContext(compiled, {
-    module, exports: module.exports, console, window: {},
+    module, exports: module.exports, console, window: {}, AbortController,
     require(name) {
       if (Object.hasOwn(mocks, name)) return mocks[name];
       if (name.startsWith('@/components/')) return name;
@@ -223,4 +223,65 @@ test('valid locations outside the landmark catalog never inherit fixed Hat Yai t
   assert.ok(jsonLd.geo);
   assert.match(text(output), /ยังไม่มีข้อมูลสถานที่ใกล้เคียงในระยะที่แสดง/);
   assert.doesNotMatch(text(output), /10-15 นาที|Central Hatyai|HDY Airport|คำนวณอัตโนมัติ/);
+});
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test('a failed recommendations request leaves the real listing, gallery and booking form intact', async () => {
+  const property = { ...valid, cover_image: 'cover.jpg', images: ['second.jpg', 'cover.jpg'] };
+  let rejectRelated;
+  const related = new Promise((_, reject) => { rejectRelated = reject; });
+  let request;
+  const app = component('src/components/properties/PropertyDetail.tsx', { slug: property.slug }, {
+    '@/lib/auth-helpers': { getStoredUser: () => null },
+    '@/lib/store/properties-store': {
+      fetchPropertyBySlug: async () => property,
+      fetchPropertyPage: filters => { request = filters; return related; },
+    },
+  }, true);
+  await settle();
+  assert.equal(request.district, property.district);
+  assert.equal(request.status, property.status);
+  assert.match(text(app.render()), /Recorded property/);
+  rejectRelated(new Error('catalog unavailable'));
+  await settle();
+  const output = app.render();
+  assert.match(text(output), /Recorded property/);
+  const gallery = nodes(output).find(node => node.type === '@/components/properties/PropertyGallery');
+  assert.deepEqual(Array.from(gallery.props.images), ['cover.jpg', 'second.jpg']);
+  assert.ok(nodes(output).some(node => node.type === '@/components/properties/PropertyInquiryForm'));
+  assert.doesNotMatch(text(output), /catalog unavailable|ไม่พบอสังหาริมทรัพย์/);
+});
+
+test('retry recovers a failed primary listing request without losing its identifier', async () => {
+  const ids = [];
+  const app = component('src/components/properties/PropertyDetail.tsx', { slug: valid.slug }, {
+    '@/lib/auth-helpers': { getStoredUser: () => null },
+    '@/lib/store/properties-store': {
+      fetchPropertyBySlug: async slug => {
+        ids.push(slug);
+        if (ids.length === 1) throw new Error('connection lost');
+        return valid;
+      },
+      fetchPropertyPage: async () => ({ data: [valid] }),
+    },
+  }, true);
+  await settle();
+  const failure = app.render();
+  assert.match(text(failure), /โหลดรายละเอียดทรัพย์ไม่สำเร็จ/);
+  nodes(failure).find(node => node.type === 'button' && text(node) === 'ลองโหลดอีกครั้ง').props.onClick();
+  app.render();
+  await settle();
+  assert.deepEqual(ids, [valid.slug, valid.slug]);
+  assert.match(text(app.render()), /Recorded property/);
+  assert.doesNotMatch(text(app.render()), /ทรัพย์อื่นที่น่าสนใจ/);
+});
+
+test('map fallback has a working detail link and resetting the view clears the location filter', () => {
+  const app = map([valid], { embed: true });
+  const output = app.render();
+  assert.ok(nodes(output).some(node => node.type === 'a' && node.props.href === '/properties/valid'));
+  nodes(output).find(node => node.type === 'button' && text(node) === 'คลองแห').props.onClick();
+  nodes(app.render()).find(node => node.type === 'button' && text(node) === 'มุมมองรวม').props.onClick();
+  assert.deepEqual(app.calls.districts, ['คลองแห', '']);
 });

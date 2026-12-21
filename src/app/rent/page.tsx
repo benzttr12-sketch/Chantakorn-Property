@@ -1,49 +1,22 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { Key, Filter, Building2 } from 'lucide-react';
 import PropertyCard from '@/components/properties/PropertyCard';
-import { Property } from '@/lib/types';
-import { fetchProperties } from '@/lib/store/properties-store';
+import type { PropertyType } from '@/lib/types';
+import { useListingSearch } from '@/components/properties/useListingSearch';
 import { DISTRICTS_LIST } from '@/data/locations';
 
 export default function RentPage() {
-  const [properties, setProperties] = useState<Property[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [typeFilter, setTypeFilter] = useState<string>('all');
-  const [districtFilter, setDistrictFilter] = useState<string>('all');
-  const [maxRent, setMaxRent] = useState<string>('');
-  const [bedrooms, setBedrooms] = useState<string>('any');
-
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      setLoading(true);
-      setError('');
-      try {
-        const data = await fetchProperties({
-          status: 'rent',
-          type: typeFilter === 'all' ? undefined : (typeFilter as any),
-          district: districtFilter === 'all' ? undefined : districtFilter,
-          maxPrice: maxRent ? Number(maxRent) : undefined,
-          bedrooms: bedrooms === 'any' ? undefined : Number(bedrooms),
-        });
-        if (active) setProperties(data);
-      } catch (err) {
-        if (active) { setProperties([]); setError(err instanceof Error ? err.message : 'โหลดข้อมูลทรัพย์ไม่สำเร็จ'); }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    load();
-    return () => { active = false; };
-  }, [typeFilter, districtFilter, maxRent, bedrooms]);
+  const {
+    properties, loading, error, validation, retry, reset, href,
+    typeFilter, setTypeFilter, districtFilter, setDistrictFilter,
+    budget, setBudget, bedrooms, setBedrooms,
+  } = useListingSearch('rent');
 
   return (
     <div className="bg-surface-bg min-h-screen pb-20">
-      {error && <p role="alert" className="mx-auto max-w-5xl rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
       {/* Header Banner */}
       <div className="bg-navy-950 text-white py-12 border-b border-navy-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -69,7 +42,7 @@ export default function RentPage() {
             <label className="block text-[11px] font-bold text-gray-600 mb-1">ประเภททรัพย์</label>
             <select
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
+              onChange={(e) => setTypeFilter(e.target.value as PropertyType | 'all')}
               className="w-full bg-gray-50 border border-gray-200 rounded-lg py-2 px-3 text-xs text-navy-950 font-medium cursor-pointer"
             >
               <option value="all">ทุกประเภท</option>
@@ -98,8 +71,11 @@ export default function RentPage() {
             <input
               type="number"
               placeholder="เช่น 15,000"
-              value={maxRent}
-              onChange={(e) => setMaxRent(e.target.value)}
+              min="0"
+              step="0.01"
+              aria-invalid={!!validation}
+              value={budget}
+              onChange={(e) => setBudget(e.target.value)}
               className="w-full bg-gray-50 border border-gray-200 rounded-lg py-2 px-3 text-xs text-navy-950"
             />
           </div>
@@ -120,12 +96,7 @@ export default function RentPage() {
 
           <div className="self-end">
             <button
-              onClick={() => {
-                setTypeFilter('all');
-                setDistrictFilter('all');
-                setMaxRent('');
-                setBedrooms('any');
-              }}
+              onClick={reset}
               className="py-2 px-4 text-xs font-semibold text-gray-600 hover:text-navy-950 hover:bg-gray-100 rounded-lg transition-colors"
             >
               ล้างค่า
@@ -136,16 +107,20 @@ export default function RentPage() {
 
       {/* Listings Grid */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10">
-        <div className="flex items-center justify-between mb-6">
-          <div className="text-sm font-semibold text-navy-950">
-            พบทรัพย์สำหรับเช่า <span className="text-gold-600 font-bold text-base">{properties.length}</span> รายการ
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div role="status" className="text-sm font-semibold text-navy-950">
+            {loading ? 'กำลังโหลดรายการทรัพย์…' : validation || error || (
+              <>พบทรัพย์สำหรับเช่า <span className="text-gold-600 font-bold text-base">{properties.length}</span> รายการ</>
+            )}
           </div>
-          <Link
-            href="/properties?status=rent"
-            className="text-xs font-semibold text-navy-900 hover:text-gold-600 underline"
-          >
-            เปิดตัวกรองขั้นสูง
-          </Link>
+          {error && (
+            <button type="button" onClick={retry} className="rounded-xl bg-navy-950 px-4 py-2 text-sm text-white">ลองโหลดอีกครั้ง</button>
+          )}
+          {!validation && (
+            <Link href={href} className="text-xs font-semibold text-navy-900 hover:text-gold-600 underline">
+              เปิดตัวกรองขั้นสูง
+            </Link>
+          )}
         </div>
 
         {loading ? (
@@ -154,7 +129,7 @@ export default function RentPage() {
               <div key={i} className="bg-white rounded-2xl h-80 animate-pulse" />
             ))}
           </div>
-        ) : properties.length === 0 ? (
+        ) : error || validation ? null : properties.length === 0 ? (
           <div className="bg-white rounded-2xl p-12 text-center border border-surface-border">
             <Building2 className="w-12 h-12 text-gray-300 mx-auto mb-3" />
             <h3 className="font-bold text-navy-950 text-lg">ไม่พบทรัพย์สำหรับเช่าตามเงื่อนไขที่เลือก</h3>

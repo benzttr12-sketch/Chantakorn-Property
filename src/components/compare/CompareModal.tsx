@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import Image from 'next/image';
+import ListingThumbnail from '@/components/properties/ListingThumbnail';
 import Link from 'next/link';
 import { 
   X, 
@@ -117,14 +117,7 @@ export default function CompareModal({
 
                     <div>
                       <div className="relative aspect-[4/3] rounded-xl overflow-hidden mb-2 bg-gray-200">
-                        <Image
-                          src={prop.cover_image || prop.images?.[0] || 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=600&q=80'}
-                          alt={prop.title}
-                          fill
-                          className="object-cover"
-                          sizes="(max-width: 768px) 50vw, 25vw"
-                          referrerPolicy="no-referrer"
-                        />
+                        <ListingThumbnail key={prop.id} property={prop} sizes="(max-width: 768px) 50vw, 25vw" />
                         <div className="absolute top-2 left-2 bg-navy-950/80 text-gold-400 text-[10px] font-mono px-2 py-0.5 rounded-sm font-bold">
                           {formatPropertyCode(prop.id)}
                         </div>

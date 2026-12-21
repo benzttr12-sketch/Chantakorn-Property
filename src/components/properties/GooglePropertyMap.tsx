@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import ListingThumbnail from '@/components/properties/ListingThumbnail';
 import { 
   APIProvider, 
   Map, 
@@ -49,6 +49,7 @@ interface GooglePropertyMapProps {
   isFullScreen?: boolean;
   onToggleFullScreen?: () => void;
   onDistrictSelect?: (district: string) => void;
+  selectedLocation?: string;
   className?: string;
   showDistrictPills?: boolean;
 }
@@ -96,13 +97,15 @@ export default function GooglePropertyMap({
   isFullScreen = false,
   onToggleFullScreen,
   onDistrictSelect,
+  selectedLocation,
   className = '',
   showDistrictPills = true,
 }: GooglePropertyMapProps) {
   const [activePopupProperty, setActivePopupProperty] = useState<Property | null>(null);
   const [hoveredPropertyId, setHoveredPropertyId] = useState<string | null>(null);
   const [targetCenter, setTargetCenter] = useState<{ lat: number; lng: number; zoom?: number } | null>(null);
-  const [selectedDistrictName, setSelectedDistrictName] = useState<string>('');
+  const [localDistrict, setLocalDistrict] = useState('');
+  const selectedDistrictName = selectedLocation ?? localDistrict;
   const [mapType, setMapType] = useState<'roadmap' | 'satellite' | 'hybrid'>('roadmap');
 
   // Fallback state if Google Maps Web JS is slow or blocked in preview
@@ -119,8 +122,10 @@ export default function GooglePropertyMap({
 
   // Sync active popup with selectedProperty from parent
   useEffect(() => {
-    setActivePopupProperty(getPropertyCoordinates(selectedProperty) ? selectedProperty ?? null : null);
-  }, [selectedProperty]);
+    const coords = getPropertyCoordinates(selectedProperty);
+    setActivePopupProperty(coords ? selectedProperty ?? null : null);
+    if (coords && selectedLocation !== undefined) setTargetCenter({ ...coords, zoom: 15 });
+  }, [selectedProperty, selectedLocation]);
 
   const validProperties = useMemo(() => properties.filter(p => getPropertyCoordinates(p) !== null), [properties]);
   const unavailableCount = properties.length - validProperties.length;
@@ -143,6 +148,14 @@ export default function GooglePropertyMap({
     }
     return DEFAULT_MAP_CENTER;
   }, [center, selectedProperty, validProperties]);
+
+  // The list arrives asynchronously. Do not leave the map at its empty initial viewport.
+  useEffect(() => {
+    if (selectedLocation === undefined) return;
+    const area = SONGKHLA_DISTRICT_COORDS[selectedLocation];
+    const first = getPropertyCoordinates(validProperties[0]);
+    setTargetCenter(first ? { ...first, zoom } : area ? { ...area } : null);
+  }, [selectedLocation, validProperties, zoom]);
 
   // Format short price badge for marker
   const formatShortPrice = (price: number, status: string) => {
@@ -171,7 +184,7 @@ export default function GooglePropertyMap({
   };
 
   const handleDistrictJump = (districtKey: string) => {
-    setSelectedDistrictName(districtKey);
+    setLocalDistrict(districtKey);
     const coords = SONGKHLA_DISTRICT_COORDS[districtKey];
     if (coords) {
       setTargetCenter({ lat: coords.lat, lng: coords.lng, zoom: coords.zoom });
@@ -182,7 +195,8 @@ export default function GooglePropertyMap({
   };
 
   const handleResetView = () => {
-    setSelectedDistrictName('');
+    setLocalDistrict('');
+    onDistrictSelect?.('');
     setTargetCenter({ lat: DEFAULT_MAP_CENTER.lat, lng: DEFAULT_MAP_CENTER.lng, zoom: 12 });
   };
 
@@ -202,7 +216,7 @@ export default function GooglePropertyMap({
       className={`relative w-full rounded-2xl overflow-hidden border border-surface-border shadow-md bg-navy-950 flex flex-col transition-all duration-300 ${
         isFullScreen ? 'h-[calc(100vh-140px)]' : 'h-full'
       } ${className}`}
-      style={{ height: isFullScreen ? 'calc(100vh - 140px)' : height }}
+      style={{ height }}
     >
       {/* Top Floating Control Bar */}
       {showDistrictPills && (
@@ -355,14 +369,7 @@ export default function GooglePropertyMap({
                 <div className="w-64 max-w-[270px] p-1 text-navy-950 font-sans">
                   {/* Thumbnail Image */}
                   <div className="relative h-28 w-full rounded-xl overflow-hidden bg-slate-100 mb-2">
-                    <Image
-                      src={activePopupProperty.cover_image || activePopupProperty.images?.[0] || 'https://images.unsplash.com/photo-1580587771525-78b9dba3b914?auto=format&fit=crop&w=600&q=80'}
-                      alt={activePopupProperty.title}
-                      fill
-                      className="object-cover"
-                      sizes="270px"
-                      referrerPolicy="no-referrer"
-                    />
+                    <ListingThumbnail key={activePopupProperty.id} property={activePopupProperty} sizes="270px" />
                     <div className="absolute top-2 left-2 flex items-center space-x-1">
                       <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold text-white shadow-xs ${
                         activePopupProperty.status === 'rent' ? 'bg-emerald-600' : 'bg-gold-600'
@@ -466,14 +473,7 @@ export default function GooglePropertyMap({
                   }`}
                 >
                   <div className="relative w-20 h-20 rounded-xl overflow-hidden bg-slate-100 shrink-0">
-                    <Image
-                      src={p.cover_image || p.images?.[0] || 'https://images.unsplash.com/photo-1580587771525-78b9dba3b914?auto=format&fit=crop&w=300&q=80'}
-                      alt={p.title}
-                      fill
-                      className="object-cover"
-                      sizes="80px"
-                      referrerPolicy="no-referrer"
-                    />
+                    <ListingThumbnail key={p.id} property={p} sizes="80px" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="text-[11px] font-black text-gold-700">
@@ -486,7 +486,9 @@ export default function GooglePropertyMap({
                       📍 {p.district}, {p.province}
                     </p>
                     <div className="text-[10px] font-bold text-navy-900 mt-1 flex items-center text-gold-600 hover:underline">
-                      {coordinates ? <span>เลื่อนดูตำแหน่ง</span> : <Link href={propertyHref(p)}>ยังไม่มีพิกัด · ดูรายละเอียดทรัพย์</Link>}
+                      <Link href={propertyHref(p)} onClick={event => event.stopPropagation()} className="py-1.5 underline">
+                        {coordinates ? 'ดูรายละเอียดทรัพย์' : 'ยังไม่มีพิกัด · ดูรายละเอียดทรัพย์'}
+                      </Link>
                       <ArrowRight className="w-2.5 h-2.5 ml-1" />
                     </div>
                   </div>

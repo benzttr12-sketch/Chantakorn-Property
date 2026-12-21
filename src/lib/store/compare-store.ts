@@ -10,7 +10,9 @@ export function getCompareIds(): string[] {
   if (typeof window === 'undefined') return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const value: unknown = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(value)) return [];
+    return Array.from(new Set(value.filter((id): id is string => typeof id === 'string' && !!id.trim()))).slice(0, MAX_COMPARE);
   } catch {
     return [];
   }

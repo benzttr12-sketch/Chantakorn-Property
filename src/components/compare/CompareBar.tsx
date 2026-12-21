@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Image from 'next/image';
+import ListingThumbnail from '@/components/properties/ListingThumbnail';
 import { Scale, X, ArrowRight, Trash2 } from 'lucide-react';
 import { Property } from '@/lib/types';
 import { 
@@ -11,7 +11,6 @@ import {
   getCompareProperties 
 } from '@/lib/store/compare-store';
 import { fetchProperties } from '@/lib/store/properties-store';
-import { formatPrice } from '@/lib/utils';
 import CompareModal from './CompareModal';
 
 export default function CompareBar() {
@@ -22,11 +21,6 @@ export default function CompareBar() {
   useEffect(() => {
     // Initial sync
     setCompareIds(getCompareIds());
-
-    // Load properties to resolve details
-    fetchProperties().then((data) => {
-      setAllProperties(data);
-    }).catch(() => {});
 
     // Listen to updates
     const handleUpdate = () => {
@@ -41,6 +35,23 @@ export default function CompareBar() {
       window.removeEventListener('storage', handleUpdate);
     };
   }, []);
+
+  const hasSelection = compareIds.length > 0;
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!hasSelection) {
+      setIsModalOpen(false);
+      setAllProperties([]);
+      return;
+    }
+    let active = true;
+    setFailed(false);
+    fetchProperties().then(data => {
+      if (active) setAllProperties(data);
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [hasSelection, attempt]);
 
   const selectedProperties = getCompareProperties(allProperties);
 
@@ -60,7 +71,7 @@ export default function CompareBar() {
               <div className="flex items-center space-x-2">
                 <span className="text-xs font-bold text-white">เปรียบเทียบทรัพย์</span>
                 <span className="text-[10px] bg-gold-500/20 text-gold-400 font-extrabold px-2 py-0.5 rounded-full border border-gold-400/30">
-                  {compareIds.length} / 4 หลัง
+                  {compareIds.length} / 4 รายการ
                 </span>
               </div>
               <p className="text-[10px] text-gray-400 truncate max-w-[200px] sm:max-w-xs">
@@ -76,14 +87,7 @@ export default function CompareBar() {
                   className="relative w-8 h-8 rounded-full border-2 border-navy-950 overflow-hidden bg-gray-700 shadow-sm"
                   title={p.title}
                 >
-                  <Image
-                    src={p.cover_image || p.images?.[0] || 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=100&q=80'}
-                    alt={p.title}
-                    fill
-                    className="object-cover"
-                    sizes="32px"
-                    referrerPolicy="no-referrer"
-                  />
+                  <ListingThumbnail key={p.id} property={p} sizes="32px" />
                 </div>
               ))}
             </div>
@@ -102,10 +106,11 @@ export default function CompareBar() {
 
             <button
               type="button"
-              onClick={() => setIsModalOpen(true)}
+              disabled={!failed && !selectedProperties.length}
+              onClick={() => failed ? setAttempt(n => n + 1) : setIsModalOpen(true)}
               className="px-4 py-2.5 bg-linear-to-r/srgb from-gold-500 to-gold-600 hover:from-gold-600 hover:to-gold-700 text-navy-950 font-black text-xs rounded-xl shadow-md flex items-center space-x-1.5 transition-all hover:scale-105 active:scale-95"
             >
-              <span>ดูตารางเปรียบเทียบ</span>
+              <span>{failed ? 'ลองโหลดอีกครั้ง' : 'ดูตารางเปรียบเทียบ'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

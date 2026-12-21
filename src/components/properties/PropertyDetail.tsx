@@ -27,7 +27,7 @@ import PropertyCard from '@/components/properties/PropertyCard';
 import GooglePropertyMap from '@/components/properties/GooglePropertyMap';
 import LandsMapsParcelViewer from '@/components/landsmaps/LandsMapsParcelViewer';
 import SendToLineButton from '@/components/properties/SendToLineButton';
-import { fetchPropertyBySlug, fetchProperties } from '@/lib/store/properties-store';
+import { fetchPropertyBySlug, fetchPropertyPage } from '@/lib/store/properties-store';
 import { formatPrice, getPropertyStatusBadge, formatThaiNumber, formatPropertyCode, formatLineUrl } from '@/lib/utils';
 
 import { Property } from '@/lib/types';
@@ -40,6 +40,7 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
   const [relatedProperties, setRelatedProperties] = useState<Property[]>([]);
   const [loading, setLoading] = useState(!initialProperty);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [copiedCode, setCopiedCode] = useState(false);
   const [userProfile, setUserProfile] = useState<any>(null);
 
@@ -58,33 +59,57 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     setLoading(true);
     setError('');
+    setRelatedProperties([]);
+
     async function load() {
+      let current: Property | null;
       try {
-        const current = slug ? await fetchPropertyBySlug(slug) : null;
+        current = slug ? await fetchPropertyBySlug(slug) : null;
+      } catch {
         if (!active) return;
-        setProperty(current);
-        if (current) {
-          const all = await fetchProperties();
-          if (active) setRelatedProperties(all.filter(p => p.id !== current.id && (p.district === current.district || p.property_type === current.property_type)).slice(0, 4));
-        }
-      } catch (err) {
-        if (active) {
-          setProperty(null);
-          setError(err instanceof Error ? err.message : 'ไม่สามารถโหลดข้อมูลทรัพย์ได้ กรุณาลองอีกครั้ง');
-        }
-      } finally {
-        if (active) setLoading(false);
+        setError('โหลดรายละเอียดทรัพย์ไม่สำเร็จ กรุณาลองอีกครั้ง');
+        setLoading(false);
+        return;
+      }
+      if (!active) return;
+      setProperty(current);
+      setLoading(false);
+      if (!current) return;
+
+      // Recommendations are optional. Their failure must never remove the listing or contact form.
+      const { id, district, status, property_type } = current;
+      try {
+        const page = await fetchPropertyPage(
+          { status, ...(district ? { district } : { type: property_type }) }, null, controller.signal,
+        );
+        if (active) setRelatedProperties(page.data.filter(p => p.id !== id).slice(0, 4));
+      } catch {
+        // Keep the primary listing usable even when the catalog is temporarily unavailable.
       }
     }
-    load();
-    return () => { active = false; };
-  }, [slug]);
+    void load();
+    return () => { active = false; controller.abort(); };
+  }, [slug, attempt]);
 
   if (loading && !property) return <div className="p-16 text-center" role="status">กำลังโหลดรายละเอียดทรัพย์...</div>;
-  if (!property) return <div className="p-16 text-center space-y-4"><h1 className="text-xl font-bold">{error || 'ไม่พบอสังหาริมทรัพย์นี้'}</h1><Link className="text-gold-700 underline" href="/properties">กลับไปค้นหาอสังหาริมทรัพย์</Link></div>;
+  if (!property) return (
+    <div className="mx-auto max-w-xl space-y-5 px-5 py-16 text-center">
+      <h1 className="text-xl font-bold" role="alert">{error || 'ไม่พบอสังหาริมทรัพย์นี้'}</h1>
+      {error && (
+        <button type="button" onClick={() => setAttempt(n => n + 1)}
+          className="rounded-xl bg-navy-950 px-5 py-3 font-semibold text-white">ลองโหลดอีกครั้ง</button>
+      )}
+      <div className="flex flex-wrap justify-center gap-4">
+        <Link className="text-gold-700 underline" href="/properties">กลับไปค้นหาอสังหาริมทรัพย์</Link>
+        <Link className="text-navy-950 underline" href="/contact">ติดต่อทีมงาน</Link>
+      </div>
+    </div>
+  );
 
+  const photos = Array.from(new Set([property.cover_image, ...property.images].filter(Boolean)));
   const statusBadge = getPropertyStatusBadge(property.status);
   const coordinates = getPropertyCoordinates(property);
 
@@ -94,7 +119,7 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
     '@type': 'RealEstateListing',
     name: property.title,
     description: property.description,
-    image: property.images,
+    image: photos,
     offers: {
       '@type': 'Offer',
       price: property.price,
@@ -199,7 +224,7 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
                     {formatPrice(property.price, property.status)}
                   </span>
                   <div className="text-[11px] text-gray-300 mt-0.5">
-                    <span>สถานะ: พร้อมเข้าอยู่ / พร้อมโอนกรรมสิทธิ์</span>
+                    <span>{property.status === 'rent' ? 'สอบถามวันเข้าอยู่กับผู้ดูแลทรัพย์' : 'สอบถามวันนัดชมและเงื่อนไขการโอนกับผู้ดูแลทรัพย์'}</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -224,7 +249,7 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
             <PropertyGallery
               id={property.id}
               title={property.title}
-              images={property.images.length ? property.images : [property.cover_image]}
+              images={photos}
               videoUrl={property.video_url}
             />
 
@@ -430,10 +455,10 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
                 คัดสรรสำหรับคุณ
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-navy-950 mt-2">
-                ทรัพย์ที่น่าสนใจใกล้เคียง
+                ทรัพย์อื่นที่น่าสนใจ
               </h2>
               <p className="text-xs sm:text-sm text-brand-muted mt-1">
-                อสังหาริมทรัพย์ในทำเลและช่วงราคาใกล้เคียงกับทรัพย์นี้
+                {property.district ? `ประกาศอื่นในอำเภอ${property.district}` : 'ประกาศอื่นในประเภทเดียวกัน'}
               </p>
             </div>
 
@@ -468,7 +493,7 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
       </div>
 
       {/* Sticky Bottom CTA Bar on Mobile */}
-      <div className="md:hidden fixed bottom-14 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-surface-border p-3 shadow-lg flex items-center space-x-2">
+      <div className="property-contact-dock md:hidden fixed left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-surface-border p-3 shadow-lg flex items-center space-x-2">
         <a
           href={`tel:${property.agent?.phone || '0816040097'}`}
           className="flex-1 py-2.5 bg-navy-950 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1"

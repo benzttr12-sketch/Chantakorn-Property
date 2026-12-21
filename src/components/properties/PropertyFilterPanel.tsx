@@ -68,7 +68,7 @@ export default function PropertyFilterPanel({
   };
 
   const handleDistrictChange = (district: string) => {
-    onChange({ ...filters, district: district === 'all' ? '' : district });
+    onChange({ ...filters, district: district === 'all' ? '' : district, subdistrict: '' });
   };
 
   const handleBedroomsChange = (val: string) => {
@@ -177,6 +177,13 @@ export default function PropertyFilterPanel({
         </select>
       </div>
 
+      {filters.subdistrict && (
+        <button type="button" onClick={() => onChange({ ...filters, subdistrict: '' })}
+          className="flex items-center gap-2 rounded-xl bg-gold-50 px-3 py-2 text-xs text-navy-950">
+          ต.{filters.subdistrict} · ยกเลิกตัวกรองตำบล
+        </button>
+      )}
+
       {/* 4. Price Range */}
       <div>
         <label className="block text-xs font-bold text-navy-900 uppercase tracking-wider mb-2 flex items-center">
@@ -186,7 +193,8 @@ export default function PropertyFilterPanel({
         <div className="grid grid-cols-2 gap-2">
           <input
             type="number"
-              min="0"
+            min="0"
+            step="0.01"
             placeholder="ราคาต่ำสุด"
             value={filters.minPrice ?? ''}
             onChange={(e) =>
@@ -199,7 +207,8 @@ export default function PropertyFilterPanel({
           />
           <input
             type="number"
-              min="0"
+            min="0"
+            step="0.01"
             placeholder="ราคาสูงสุด"
             value={filters.maxPrice ?? ''}
             onChange={(e) =>

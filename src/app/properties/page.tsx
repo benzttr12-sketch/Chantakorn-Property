@@ -15,33 +15,12 @@ import {
 import PropertyCard from '@/components/properties/PropertyCard';
 import PropertyFilterPanel from '@/components/properties/PropertyFilterPanel';
 import GooglePropertyMap from '@/components/properties/GooglePropertyMap';
-import { Property, PropertyFilters, PropertyType, PropertyStatus } from '@/lib/types';
+import { Property, PropertyFilters, PropertyType } from '@/lib/types';
 import { fetchPropertyPage } from '@/lib/store/properties-store';
 import { useCloudflarePropertyBackend } from '@/lib/backend';
 import { LayoutGrid, Columns2, MapPin as MapPinIcon } from 'lucide-react';
 
-function filtersFromQuery(query: string): PropertyFilters {
-  const params = new URLSearchParams(query);
-  const types: PropertyType[] = ['house', 'land', 'condo', 'commercial', 'investment', 'consignment'];
-  const numeric = (key: string) => {
-    const raw = params.get(key);
-    if (!raw || !raw.trim()) return undefined;
-    const value = Number(raw);
-    return Number.isFinite(value) && value >= 0 ? value : undefined;
-  };
-  const type = params.get('type') as PropertyType;
-  const status = params.get('status');
-  return {
-    type: types.includes(type) ? type : 'all',
-    status: status === 'sale' || status === 'rent' ? status : 'all',
-    district: params.get('district') || params.get('location') || '',
-    minPrice: numeric('minPrice'), maxPrice: numeric('maxPrice'),
-    bedrooms: numeric('bedrooms') ?? 'any', bathrooms: numeric('bathrooms') ?? 'any',
-    searchQuery: params.get('searchQuery') || params.get('q') || '',
-    hasVideo: params.get('hasVideo') === 'true',
-    features: [], sortBy: 'newest',
-  };
-}
+import { filtersFromQuery, locationFilters, priceError, priceLabel } from '@/lib/property-search';
 
 export type ViewMode = 'grid' | 'split' | 'map';
 
@@ -59,7 +38,8 @@ function PropertiesContent() {
 
   const queryString = searchParams?.toString() || '';
   const [filters, setFilters] = useState<PropertyFilters>(() => filtersFromQuery(queryString));
-  useEffect(() => { setFilters(filtersFromQuery(queryString)); }, [queryString]);
+  const validation = priceError(filters);
+  const [attempt, setAttempt] = useState(0);
 
   const [properties, setProperties] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,9 +47,13 @@ function PropertiesContent() {
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
 
   // Desktop & Mobile View Modes: 'grid' (listings only), 'split' (list + map), 'map' (full map)
-  const [viewMode, setViewMode] = useState<ViewMode>('split');
+  const initialView = searchParams?.get('view') === 'map' ? 'map' : 'split';
+  const [viewMode, setViewMode] = useState<ViewMode>(initialView);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
-  const [mobileViewMode, setMobileViewMode] = useState<'list' | 'map'>('list');
+  useEffect(() => {
+    setFilters(filtersFromQuery(queryString));
+    setViewMode(initialView);
+  }, [queryString, initialView]);
 
   const filterKey = JSON.stringify(filters);
   const [navigation, setNavigation] = useState<{ key: string; cursors: (string | null)[]; index: number }>({ key: '', cursors: [null], index: 0 });
@@ -87,6 +71,11 @@ function PropertiesContent() {
     setError('');
     setProperties([]);
     setSelectedProperty(null);
+    if (validation) {
+      setLoading(false);
+      setPageResult({ key: requestKey, next: null });
+      return;
+    }
     const timer = setTimeout(async () => {
       try {
         const page = await fetchPropertyPage(filters, cursor, controller.signal);
@@ -94,16 +83,16 @@ function PropertiesContent() {
           setProperties(page.data);
           setPageResult({ key: requestKey, next: page.nextCursor });
         }
-      } catch (err) {
+      } catch {
         if (active) {
           setProperties([]);
-          setError(err instanceof Error ? err.message : 'ไม่สามารถโหลดข้อมูลได้ กรุณาลองอีกครั้ง');
+          setError('โหลดรายการทรัพย์ไม่สำเร็จ กรุณาลองอีกครั้ง');
           setPageResult({ key: requestKey, next: null });
         }
       } finally { if (active) setLoading(false); }
     }, useCloudflarePropertyBackend ? 300 : 0);
     return () => { active = false; clearTimeout(timer); controller.abort(); };
-  }, [filters, cursor, requestKey]);
+  }, [filters, cursor, requestKey, validation, attempt]);
 
   function changePage(forward: boolean) {
     if (loading) return;
@@ -129,28 +118,14 @@ function PropertiesContent() {
     return list.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }, [properties, filters.sortBy]);
 
-  const handleResetFilters = () => {
-    setFilters({
-      type: 'all',
-      status: 'all',
-      district: '',
-      minPrice: undefined,
-      maxPrice: undefined,
-      bedrooms: 'any',
-      bathrooms: 'any',
-      features: [],
-      sortBy: 'newest',
-      searchQuery: '',
-      hasVideo: false,
-    });
+  const handleResetFilters = () => setFilters(filtersFromQuery(''));
+  const selectedLocation = filters.subdistrict || filters.district || '';
+  const handleDistrictSelect = (location: string) => {
+    setFilters(prev => ({ ...prev, ...locationFilters(location) }));
   };
-
-  const handleDistrictSelect = (districtName: string) => {
-    setFilters(prev => ({
-      ...prev,
-      district: prev.district === districtName ? '' : districtName,
-    }));
-  };
+  const hasFilters = filters.type !== 'all' || filters.status !== 'all' || selectedLocation ||
+    priceLabel(filters) || filters.bedrooms !== 'any' || filters.bathrooms !== 'any' ||
+    filters.searchQuery || filters.features?.length || filters.hasVideo;
 
   return (
     <div className="bg-surface-bg min-h-screen pb-20">
@@ -172,7 +147,9 @@ function PropertiesContent() {
             <div className="relative max-w-md w-full">
               <input
                 type="text"
-                placeholder="ค้นหาชื่อโครงการ, ถนน, หรือทำเล เช่น เซ็นทรัล, ควนลัง..."
+                maxLength={120}
+                aria-label="ค้นหาชื่อทรัพย์ รหัส หรือทำเล"
+                placeholder="ค้นหาชื่อทรัพย์ รหัส หรือทำเล เช่น ควนลัง"
                 value={filters.searchQuery || ''}
                 onChange={(e) => setFilters({ ...filters, searchQuery: e.target.value })}
                 className="w-full bg-navy-900 border border-navy-700 text-white text-xs sm:text-sm rounded-xl pl-10 pr-4 py-2.5 focus:outline-hidden focus:ring-2 focus:ring-gold-500 placeholder-gray-400"
@@ -273,9 +250,10 @@ function PropertiesContent() {
               <button
                 key={dist}
                 type="button"
-                onClick={() => handleDistrictSelect(dist)}
+                onClick={() => handleDistrictSelect(selectedLocation === dist ? '' : dist)}
+                aria-pressed={selectedLocation === dist}
                 className={`px-3 py-1.5 rounded-xl font-medium shrink-0 transition-all ${
-                  filters.district === dist
+                  selectedLocation === dist
                     ? 'bg-gold-400 text-navy-950 font-bold shadow-xs'
                     : 'bg-navy-900 text-gray-300 hover:bg-navy-800'
                 }`}
@@ -302,12 +280,9 @@ function PropertiesContent() {
           {/* Mobile View Toggle */}
           <div className="flex items-center bg-gray-100 p-1 rounded-xl">
             <button
-              onClick={() => {
-                setMobileViewMode('list');
-                setViewMode('grid');
-              }}
+              onClick={() => setViewMode('grid')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition-all ${
-                mobileViewMode === 'list'
+                viewMode !== 'map'
                   ? 'bg-navy-950 text-gold-400 shadow-xs'
                   : 'text-gray-600 hover:text-navy-950'
               }`}
@@ -316,12 +291,9 @@ function PropertiesContent() {
               <span>รายการ</span>
             </button>
             <button
-              onClick={() => {
-                setMobileViewMode('map');
-                setViewMode('map');
-              }}
+              onClick={() => setViewMode('map')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition-all ${
-                mobileViewMode === 'map'
+                viewMode === 'map'
                   ? 'bg-navy-950 text-gold-400 shadow-xs'
                   : 'text-gray-600 hover:text-navy-950'
               }`}
@@ -338,9 +310,9 @@ function PropertiesContent() {
             <span className="text-sm font-bold text-navy-950">
               {useCloudflarePropertyBackend ? 'หน้านี้' : 'พบ'} <span className="text-gold-600 font-extrabold text-base">{sortedProperties.length}</span> รายการ
             </span>
-            {filters.district && (
+            {selectedLocation && (
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-gold-50 text-gold-800 text-xs font-bold border border-gold-200">
-                📍 {filters.district}
+                📍 {selectedLocation}
               </span>
             )}
           </div>
@@ -411,7 +383,18 @@ function PropertiesContent() {
           </div>
         </div>
 
-        {error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+        {(error || validation) && (
+          <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-red-50 p-4 text-sm text-red-800">
+            {validation || error}
+            {validation ? (
+              <button type="button" onClick={() => setFilters({ ...filters, minPrice: undefined, maxPrice: undefined })}
+                className="font-bold underline">ล้างช่วงราคา</button>
+            ) : (
+              <button type="button" onClick={() => setAttempt(n => n + 1)}
+                className="rounded-lg bg-navy-950 px-4 py-2 font-semibold text-white">ลองโหลดอีกครั้ง</button>
+            )}
+          </div>
+        )}
         {useCloudflarePropertyBackend && (
           <nav aria-label="หน้ารายการทรัพย์" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4">
             <span className="text-sm text-gray-600" aria-live="polite">หน้า {pageIndex + 1} · รายการและแผนที่แสดงเฉพาะหน้านี้</span>
@@ -423,13 +406,13 @@ function PropertiesContent() {
         )}
 
         {/* FULL MAP VIEW MODE (Desktop & Mobile) */}
-        {viewMode === 'map' || mobileViewMode === 'map' ? (
+        {viewMode === 'map' ? (
           <div className="space-y-4">
             {/* Quick Top Bar for Full Map Mode */}
             <div className="flex items-center justify-between bg-white p-3 rounded-2xl border border-surface-border shadow-xs">
               <div className="flex items-center space-x-2">
                 <span className="text-xs font-bold text-navy-950">
-                  กำลังแสดงผลบน Google Map ({sortedProperties.length} รายการ)
+                  {loading ? 'กำลังโหลดรายการทรัพย์…' : error || validation ? 'แผนที่' : 'แผนที่ (' + sortedProperties.length + ' รายการ)'}
                 </span>
               </div>
               <div className="flex items-center space-x-2">
@@ -442,10 +425,7 @@ function PropertiesContent() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setViewMode('split');
-                    setMobileViewMode('list');
-                  }}
+                  onClick={() => setViewMode('split')}
                   className="px-3 py-1.5 bg-navy-950 text-gold-400 text-xs font-bold rounded-lg hover:bg-navy-900 transition-colors"
                 >
                   กลับสู่มุมมองรายการ
@@ -453,12 +433,19 @@ function PropertiesContent() {
               </div>
             </div>
 
+            {!loading && !error && !validation && !sortedProperties.length && (
+              <p role="status" className="rounded-xl bg-white p-4 text-center text-sm">
+                ไม่พบทรัพย์ตามเงื่อนไขที่เลือก
+                <button type="button" className="ml-3 font-bold underline" onClick={handleResetFilters}>ล้างตัวกรอง</button>
+              </p>
+            )}
             {/* Google Map Full View */}
             <div className="h-[75vh] min-h-[550px] w-full rounded-2xl overflow-hidden shadow-lg border border-surface-border">
               <GooglePropertyMap
                 properties={sortedProperties}
                 selectedProperty={selectedProperty}
                 onSelectProperty={(prop) => setSelectedProperty(prop)}
+                selectedLocation={selectedLocation}
                 onDistrictSelect={handleDistrictSelect}
                 isFullScreen={true}
                 height="100%"
@@ -489,7 +476,7 @@ function PropertiesContent() {
               }`}
             >
               {/* Active Filters Bar */}
-              {(filters.type !== 'all' || filters.status !== 'all' || filters.district || filters.minPrice || filters.maxPrice || filters.bedrooms !== 'any' || filters.searchQuery) && (
+              {!!hasFilters && (
                 <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-3 border border-gray-200 mb-4 flex flex-wrap items-center gap-1.5 text-xs animate-in fade-in">
                   <span className="text-[11px] text-gray-500 font-semibold mr-1">กำลังกรอง:</span>
                   
@@ -511,10 +498,10 @@ function PropertiesContent() {
                     </span>
                   )}
 
-                  {filters.district && (
+                  {selectedLocation && (
                     <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 font-medium text-[11px]">
-                      <span>📍 {filters.district}</span>
-                      <button type="button" onClick={() => setFilters({ ...filters, district: '' })} className="hover:text-red-600">
+                      <span>📍 {[filters.subdistrict, filters.district].filter(Boolean).join(' · ')}</span>
+                      <button type="button" aria-label="ล้างทำเล" onClick={() => handleDistrictSelect('')} className="hover:text-red-600">
                         <X className="w-3 h-3" />
                       </button>
                     </span>
@@ -529,10 +516,10 @@ function PropertiesContent() {
                     </span>
                   )}
 
-                  {(filters.minPrice || filters.maxPrice) && (
+                  {priceLabel(filters) && (
                     <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-purple-50 text-purple-800 font-medium text-[11px]">
                       <span>
-                        ราคา: {filters.minPrice ? `${(filters.minPrice / 1000000).toFixed(1)}ลบ.` : '0'} - {filters.maxPrice ? `${(filters.maxPrice / 1000000).toFixed(1)}ลบ.` : 'ไม่จำกัด'}
+                        {priceLabel(filters)}
                       </span>
                       <button type="button" onClick={() => setFilters({ ...filters, minPrice: undefined, maxPrice: undefined })} className="hover:text-red-600">
                         <X className="w-3 h-3" />
@@ -540,6 +527,10 @@ function PropertiesContent() {
                     </span>
                   )}
 
+                  {filters.bedrooms !== 'any' && <span>{filters.bedrooms}+ ห้องนอน</span>}
+                  {filters.bathrooms !== 'any' && <span>{filters.bathrooms}+ ห้องน้ำ</span>}
+                  {filters.hasVideo && <span>มีวิดีโอ</span>}
+                  {filters.features?.map(feature => <span key={feature} className="rounded-lg bg-gray-100 px-2 py-1">{feature}</span>)}
                   <button
                     type="button"
                     onClick={handleResetFilters}
@@ -573,7 +564,7 @@ function PropertiesContent() {
                     </div>
                   ))}
                 </div>
-              ) : sortedProperties.length === 0 ? (
+              ) : error || validation ? null : sortedProperties.length === 0 ? (
                 <div className="bg-white rounded-2xl p-12 text-center border border-surface-border">
                   <Building2 className="w-12 h-12 text-gray-300 mx-auto mb-3" />
                   <h3 className="font-bold text-navy-950 text-lg mb-1">ไม่พบอสังหาริมทรัพย์ที่ตรงกับเงื่อนไข</h3>
@@ -633,6 +624,7 @@ function PropertiesContent() {
                     properties={sortedProperties}
                     selectedProperty={selectedProperty}
                     onSelectProperty={(prop) => setSelectedProperty(prop)}
+                    selectedLocation={selectedLocation}
                     onDistrictSelect={handleDistrictSelect}
                     onToggleFullScreen={() => setViewMode('map')}
                     height="100%"
@@ -646,7 +638,7 @@ function PropertiesContent() {
 
       {/* Mobile Slide-Out Filter Drawer Modal */}
       {mobileFilterOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end">
+        <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex justify-end">
           <div className="w-full max-w-sm bg-white h-full overflow-y-auto p-5 shadow-2xl flex flex-col justify-between animate-fadeIn">
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
@@ -662,6 +654,7 @@ function PropertiesContent() {
                 </button>
               </div>
 
+              {validation && <p role="alert" className="py-3 text-sm text-red-700">{validation}</p>}
               <PropertyFilterPanel
                 filters={filters}
                 onChange={setFilters}
@@ -675,7 +668,7 @@ function PropertiesContent() {
                 onClick={() => setMobileFilterOpen(false)}
                 className="w-full py-3 bg-navy-950 text-gold-400 rounded-xl font-bold text-sm shadow-md"
               >
-                ดูผลการค้นหา ({sortedProperties.length} รายการ)
+                {validation || error ? 'กลับไปแก้ไขการค้นหา' : loading ? 'กำลังค้นหา…' : 'ดูผลการค้นหา (' + sortedProperties.length + ' รายการ)'}
               </button>
             </div>
           </div>

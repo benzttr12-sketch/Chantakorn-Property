@@ -32,7 +32,13 @@ async function request<T>(path: string, options: RequestInit = {}, staff = false
   const url = configuredOrigin() + path;
   const headers = new Headers(options.headers);
   if (staff) headers.set('Authorization', `Bearer ${await staffToken()}`);
-  const response = await fetch(url, { ...options, headers, cache: staff ? 'no-store' : 'default' });
+  // Limit anonymous catalog reads only. Never interrupt an upload or a staff mutation.
+  let signal = options.signal;
+  if (!staff && (!options.method || options.method === 'GET') && typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
+    const deadline = AbortSignal.timeout(15000);
+    signal = signal ? (AbortSignal.any ? AbortSignal.any([signal, deadline]) : signal) : deadline;
+  }
+  const response = await fetch(url, { ...options, signal, headers, cache: staff ? 'no-store' : 'default' });
   let body: { error?: string } & T;
   try { body = await response.json(); }
   catch { throw new Error('Cloudflare API ตอบกลับไม่ถูกต้อง'); }
