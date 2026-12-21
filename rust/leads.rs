@@ -409,7 +409,7 @@ async fn contact(
         title,
         html! {div.split{section.panel{
             h1{(title)}
-            @if val(&f,"received")=="1"{p{"บันทึกคำขอเรียบร้อยแล้ว"}}@else{(form(if sell{"consignment_sell"}else{"inquiry"},""))}
+            @if view_mode()==Mode::Preview{p{"ตัวอย่างนี้ไม่รับคำขอหรือข้อมูลติดต่อ"}a.btn href="/properties"{"กลับไปดูประกาศ"}}@else if val(&f,"received")=="1"{p{"บันทึกคำขอเรียบร้อยแล้ว"}}@else{(form(if sell{"consignment_sell"}else{"inquiry"},""))}
         }aside.panel{h2{"Chantakorn Property"}p{"คุณฉันทากร (เบนซ์)"}
             @for item in a.docs("settings").unwrap_or_default().iter().filter(|i|i["published"]==true){h3{(s(item,"title"))}p{(s(item,"description"))}}a.btn href="tel:0816040097"{"081-604-0097"}p{a href=(screens::LINE){"LINE @930xzcyi"}}}}},
     )

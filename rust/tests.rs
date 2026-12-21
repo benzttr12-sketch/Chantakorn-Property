@@ -527,3 +527,34 @@ fn client_quotas_only_trust_the_configured_proxy() {
     req.headers_mut().remove("x-real-ip");
     assert!(client_ip(&a, &req).is_err());
 }
+
+#[tokio::test]
+async fn preview_is_read_only() {
+    let router = preview("https://isolated.vercel.app".into());
+    for (method, path, expected) in [
+        ("GET", "/health", 200),
+        ("GET", "/sell", 200),
+        ("GET", "/login/google", 404),
+        ("GET", "/admin", 404),
+        ("POST", "/login", 405),
+        ("POST", "/contact", 405),
+        ("POST", "/api/inquiries", 405),
+        ("POST", "/api/line/webhook", 405),
+        ("PUT", "/api/portfolio", 405),
+    ] {
+        let req = Request::builder()
+            .uri(path)
+            .method(method)
+            .body(Body::empty())
+            .unwrap();
+        let r = router.clone().oneshot(req).await.unwrap();
+        assert_eq!(r.status().as_u16(), expected);
+        if expected == 200 {
+            assert_eq!(r.headers()["x-robots-tag"], "noindex, nofollow");
+            let bytes = to_bytes(r.into_body(), 100000).await.unwrap();
+            let body = String::from_utf8(bytes.to_vec()).unwrap();
+            assert!(!body.contains("<form"));
+            assert!(body.contains("read-only") || body.contains("ตัวอย่างเว็บ Rust"));
+        }
+    }
+}

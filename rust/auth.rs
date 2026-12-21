@@ -151,6 +151,18 @@ async fn create(a: &App, email: &str, password: String, name: &str, role: &str) 
         .map_err(|_| CONFLICT)?;
     Ok(id)
 }
+pub(crate) async fn demo_admin(a: &App) -> Res<String> {
+    let password = uid()[..13].to_string();
+    create(
+        a,
+        "demo@example.invalid",
+        password.clone(),
+        "ผู้ดูแลทดสอบ",
+        "ADMIN",
+    )
+    .await?;
+    Ok(password)
+}
 pub async fn bootstrap(a: &App) -> Res<()> {
     if a.firebase.is_some()
         || a.db()?

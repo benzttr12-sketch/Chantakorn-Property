@@ -21,10 +21,15 @@ fn shell(title: &str, body: Markup, meta: Option<(&App, &V)>) -> Response {
             }
         }
         body{
+            @if view_mode()==Mode::Demo{
+                div.test-notice role="status"{"ระบบทดสอบในเครื่อง · ใช้ข้อมูลสมมติเท่านั้น ข้อมูลทั้งหมดจะหายเมื่อปิดโปรแกรม"}
+            } @else if view_mode()==Mode::Preview{
+                div.test-notice role="status"{"ตัวอย่างเว็บ Rust · ดูประกาศได้อย่างเดียว ปิดการส่งข้อมูลและเข้าสู่ระบบ"}
+            }
             header{nav.wrap{
                 a.brand href="/"{img src="/favicon.svg" alt="";span{"CHANTAKORN" small{"PROPERTY"}}}
                 div.links{a href="/buy"{"ซื้อ"}a href="/rent"{"เช่า"}a href="/sell"{"ฝากขาย"}a href="/services"{"บริการ"}a href="/land-valuation"{"ราคาประเมิน"}a href="/favorites"{"รายการโปรด"}}
-                a.outline href="/profile"{"บัญชีของฉัน"}
+                @if view_mode()==Mode::Preview{a.outline href="/properties"{"ค้นหาทรัพย์"}}@else{a.outline href="/profile"{"บัญชีของฉัน"}}
             }}
             main.wrap{(body)}
             footer{div.wrap.row{div{b{"Chantakorn Property"}p{"หาดใหญ่ · สงขลา"}}div.links{
@@ -269,10 +274,10 @@ async fn detail(a: App, h: HeaderMap, key: &str) -> Web {
                 small{(if p["status"]=="rent"{"ให้เช่า"}else{"ขาย"})" · "(kind(&p))}
                 h2{(money(amount(&p,"price")))" บาท" @if p["status"]=="rent"{"/เดือน"}}
                 @if amount(&p,"land_size")>0.{p{(area::label(amount(&p,"land_size")))}}
-                div.row{@for(k,l)in[("favorites","รายการโปรด"),("compare","เปรียบเทียบ")]{form method="post" action=(format!("/{k}")){input type="hidden" name="id" value=(id);button.outline{(if saved(&h,k).contains(&id){"ลบจาก"}else{"+ "})(l)}}}}
+                @if view_mode()!=Mode::Preview{div.row{@for(k,l)in[("favorites","รายการโปรด"),("compare","เปรียบเทียบ")]{form method="post" action=(format!("/{k}")){input type="hidden" name="id" value=(id);button.outline{(if saved(&h,k).contains(&id){"ลบจาก"}else{"+ "})(l)}}}}}
                 @if !s(&p["agent"],"name").is_empty(){p{(s(&p["agent"],"name"))" "(s(&p["agent"],"phone"))}}
                 a.btn href="tel:0816040097"{"โทร 081-604-0097"}" " a.outline href=(LINE){"LINE"}
-                h3{"นัดชมทรัพย์"}(leads::form("viewing",id))
+                @if view_mode()!=Mode::Preview{h3{"นัดชมทรัพย์"}(leads::form("viewing",id))}
             }}
         },
         Some((&a, &p)),

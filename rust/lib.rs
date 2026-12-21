@@ -82,7 +82,21 @@ impl IntoResponse for Failure {
             .into_response()
     }
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Site,
+    Demo,
+    Preview,
+}
+tokio::task_local! {
+    static VIEW_MODE: Mode;
+}
+fn view_mode() -> Mode {
+    VIEW_MODE.try_with(|m| *m).unwrap_or(Mode::Site)
+}
+
 pub struct Context {
+    mode: Mode,
     db: Mutex<Connection>,
     http: reqwest::Client,
     origin: String,
@@ -150,6 +164,19 @@ fn go(to: &str) -> Response {
 }
 impl Context {
     pub fn new(path: &str, origin: String, catalog: String) -> App {
+        Self::open(path, origin, catalog, Mode::Site)
+    }
+
+    fn open(path: &str, origin: String, catalog: String, mode: Mode) -> App {
+        // The test launchers must never inherit Firebase, LINE or database settings.
+        let read_env = |key: &str| {
+            if mode == Mode::Site {
+                env::var(key).ok()
+            } else {
+                None
+            }
+        };
+        let setting = |key: &str| read_env(key).unwrap_or_default().trim().to_owned();
         assert!(
             valid_origin(&origin),
             "SITE_ORIGIN must be an HTTPS origin, or HTTP on loopback"
@@ -157,7 +184,7 @@ impl Context {
         let worker = match catalog.as_str() {
             "local" => None,
             "cloudflare" => {
-                let url = env::var("NEXT_PUBLIC_CLOUDFLARE_API_ORIGIN").unwrap_or_else(|_| {
+                let url = read_env("NEXT_PUBLIC_CLOUDFLARE_API_ORIGIN").unwrap_or_else(|| {
                     "https://chantakorn-property-api.chantakorn-property.workers.dev".into()
                 });
                 assert!(valid_origin(&url) && url.starts_with("https://"));
@@ -167,7 +194,7 @@ impl Context {
         };
         let key = setting("NEXT_PUBLIC_FIREBASE_API_KEY");
         let project = setting("NEXT_PUBLIC_FIREBASE_PROJECT_ID");
-        let database = env::var("FIRESTORE_DATABASE_ID").unwrap_or_else(|_| {
+        let database = read_env("FIRESTORE_DATABASE_ID").unwrap_or_else(|| {
             if project == "project-d417918c-0e3b-4185-812" {
                 "ai-studio-chantakornproper-360a048e-68fa-490c-b808-4ca065da7f65".into()
             } else {
@@ -177,9 +204,7 @@ impl Context {
         if !key.is_empty() {
             assert!(safe_id(&project) && (database == "(default)" || safe_id(&database)));
         }
-        let server_token = env::var("FIRESTORE_TOKEN_FILE")
-            .ok()
-            .filter(|p| !p.is_empty());
+        let server_token = read_env("FIRESTORE_TOKEN_FILE").filter(|p| !p.is_empty());
         assert!(
             server_token.is_none() || !key.is_empty(),
             "Firestore requires Firebase authentication"
@@ -188,6 +213,7 @@ impl Context {
         db.execute_batch(include_str!("schema.sql"))
             .expect("migrate SQLite");
         Arc::new(Self {
+            mode,
             db: Mutex::new(db),
             http: reqwest::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
@@ -288,6 +314,21 @@ fn client_ip(a: &App, req: &Request) -> Res<std::net::IpAddr> {
 
 async fn guard(State(a): State<App>, req: Request, next: Next) -> Web {
     let path = req.uri().path();
+    if a.mode == Mode::Preview {
+        if !matches!(*req.method(), Method::GET | Method::HEAD) {
+            return Err(Failure(405, "โหมดดูตัวอย่างไม่รับข้อมูล"));
+        }
+        if path.starts_with("/admin")
+            || path.starts_with("/login")
+            || path.starts_with("/api/line/")
+            || matches!(path, "/profile" | "/register" | "/forgot-password")
+        {
+            return Err(MISSING);
+        }
+    }
+    if a.mode == Mode::Demo && path == "/api/resolve-maps" {
+        return Err(DENIED);
+    }
     if path.starts_with("/admin/") && matches!(path, "/admin/valuation" | "/admin/profile") {
         auth::staff(&a, req.headers(), false).await?;
     }
@@ -310,7 +351,7 @@ async fn guard(State(a): State<App>, req: Request, next: Next) -> Web {
         };
         a.limit(ip, group, m, d)?;
     }
-    let mut response = next.run(req).await;
+    let mut response = VIEW_MODE.scope(a.mode, next.run(req)).await;
     if !api && (response.status().is_client_error() || response.status().is_server_error()) {
         let code = response.status();
         let bytes = axum::body::to_bytes(response.into_body(), 4096)
@@ -330,6 +371,9 @@ async fn guard(State(a): State<App>, req: Request, next: Next) -> Web {
             .into_response();
     }
     let h = response.headers_mut();
+    if a.mode != Mode::Site {
+        h.insert("x-robots-tag", "noindex, nofollow".parse().unwrap());
+    }
     let cache = if asset {
         "public, max-age=86400"
     } else {
@@ -342,6 +386,17 @@ async fn guard(State(a): State<App>, req: Request, next: Next) -> Web {
     h.insert("content-security-policy","default-src 'self'; style-src 'self'; img-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'".parse().unwrap());
     Ok(response)
 }
+pub async fn demo(origin: String) -> (Router, String) {
+    let a = Context::open(":memory:", origin, "local".into(), Mode::Demo);
+    let password = auth::demo_admin(&a).await.expect("create disposable admin");
+    (app(a), password)
+}
+
+pub fn preview(origin: String) -> Router {
+    let a = Context::open(":memory:", origin, "cloudflare".into(), Mode::Preview);
+    app(a)
+}
+
 pub fn app(a: App) -> Router {
     Router::new()
         .merge(screens::routes())
@@ -353,7 +408,14 @@ pub fn app(a: App) -> Router {
         .merge(line::routes())
         .route(
             "/health",
-            get(|| async { Json(json!({"ok":true,"service":"chantakorn-rust"})) }),
+            get(|| async {
+                let mode = match view_mode() {
+                    Mode::Site => "site",
+                    Mode::Demo => "local-demo",
+                    Mode::Preview => "read-only",
+                };
+                Json(json!({"ok":true,"service":"chantakorn-rust","mode":mode}))
+            }),
         )
         .route(
             "/site.css",

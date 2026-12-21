@@ -54,6 +54,7 @@ jobs:
       - name: Check the running server without external credentials
         run: |
           cargo build --locked
+          node rust/checks/demo.cjs ./target/debug/chantakorn-demo
           CATALOG=local DATABASE_PATH=:memory: ./target/debug/chantakorn &
           site=$!
           trap 'kill "$site"' EXIT
@@ -87,11 +88,46 @@ jobs:
       - name: Verify published catalog, page and cover via read-only requests
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft)
         run: |
-          CATALOG=cloudflare DATABASE_PATH=:memory: ./target/debug/chantakorn &
+          VERCEL_ENV=preview VERCEL_URL=test.vercel.app PORT=3000 ./target/debug/chantakorn-demo --catalog-preview &
           site=$!
           trap 'kill "$site"' EXIT
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:3000/health | jq -e '.service=="chantakorn-rust"'
           node rust/checks/catalog.cjs
+
+  windows-demo:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-demo-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('rust/**') }}
+          restore-keys: windows-demo-${{ hashFiles('Cargo.lock') }}-
+      - name: Build the standalone test program
+        run: cargo build --locked --release --bin chantakorn-demo
+      - name: Assemble the Windows package and run it without real credentials
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path demo/rust -Force
+          Copy-Item target/release/chantakorn-demo.exe demo/
+          Copy-Item rust/README-demo.txt demo/
+          Copy-Item rust/fonts demo/rust/ -Recurse
+          Copy-Item public demo/ -Recurse
+          node rust/checks/demo.cjs ./demo/chantakorn-demo.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Chantakorn-Property-Rust-Windows-x64
+          path: demo/
+          retention-days: 30
+          if-no-files-found: error
 
   container:
     runs-on: ubuntu-latest
