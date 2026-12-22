@@ -67,7 +67,7 @@ export default function StaffPropertyImage({ src, propertyId, alt, className = '
               event.stopPropagation();
               setPreview(null);
               setAttempt(value => value + 1);
-            }}>ลองโหลดรูปอีกครั้ง</button>
+            }}>โหลดรูปไม่สำเร็จ กดลองอีกครั้ง</button>
         ) : 'กำลังโหลดรูป…'}
       </span>
     );

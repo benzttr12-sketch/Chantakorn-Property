@@ -39,7 +39,7 @@ function screen({ role = 'ADMIN', failure, existing, redirect, reason } = {}) {
   };
   vm.runInNewContext(source + '\nexports.testLoginForm = LoginForm;', {
     module, exports: module.exports, URLSearchParams,
-    window: { location: { hostname: 'chantakornproperty.com' } },
+    window: { setTimeout, clearTimeout, location: { hostname: 'chantakornproperty.com' } },
     document: { createElement() { throw new Error('Unexpected external GIS script'); } },
     console: { error() {} },
     require: name => { if (Object.hasOwn(mocks, name)) return mocks[name]; throw new Error(name); },

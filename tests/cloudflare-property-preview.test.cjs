@@ -131,7 +131,8 @@ function imageComponentHarness(backend = 'cloudflare') {
   const source = compile('../src/components/admin/StaffPropertyImage.tsx');
   const module = { exports: {} };
   const requests = [], created = [], revoked = [], firestoreReads = [];
-  let state = null, effect, dependencies, cleanup;
+  const state = [];
+  let cursor = 0, effect, dependencies, cleanup;
   const makeElement = (type, props) => ({ type, props });
   const context = vm.createContext({ AbortController,
     process: { env: { NEXT_PUBLIC_PROPERTY_STORAGE_BACKEND: backend } },
@@ -143,7 +144,11 @@ function imageComponentHarness(backend = 'cloudflare') {
   const helper = load().api;
   const requireModule = name => {
     if (name === 'react') return {
-      useState: () => [state, value => { state = value; }],
+      useState(initial) {
+        const key = cursor++;
+        if (!(key in state)) state[key] = initial;
+        return [state[key], value => { state[key] = typeof value === 'function' ? value(state[key]) : value; }];
+      },
       useEffect: (run, deps) => { effect = { run, deps }; },
     };
     if (name === 'react/jsx-runtime') return { jsx: makeElement, jsxs: makeElement };
@@ -163,6 +168,7 @@ function imageComponentHarness(backend = 'cloudflare') {
   return {
     requests, created, revoked, firestoreReads,
     render(props) {
+      cursor = 0;
       const output = module.exports.default(props);
       if (!dependencies || effect.deps.some((value, i) => value !== dependencies[i])) {
         cleanup?.(); cleanup = effect.run(); dependencies = effect.deps;
@@ -220,8 +226,18 @@ test('a preview authorization error stays a visible placeholder and successful p
   const failed = imageComponentHarness(); failed.render(props);
   failed.requests[0].reject(new Error('Forbidden')); await tick();
   const output = failed.render(props);
-  assert.equal(output.type, 'span'); assert.match(output.props.children, /โหลดรูปไม่สำเร็จ/);
+  assert.equal(output.type, 'span');
+  const retry = output.props.children;
+  assert.equal(retry.type, 'button');
+  assert.match(retry.props.children, /โหลดรูปไม่สำเร็จ.*ลองอีกครั้ง/);
   assert.equal(failed.created.length, 0);
+  assert.equal(failed.requests.length, 1);
+  retry.props.onClick({ stopPropagation() {} });
+  assert.match(failed.render(props).props.children, /กำลังโหลดรูป/);
+  assert.equal(failed.requests.length, 2);
+  failed.requests[1].resolve(new Blob(['retry'], { type: 'image/png' })); await tick();
+  assert.equal(failed.render(props).props.src, 'blob:test-0');
+  failed.unmount(); assert.deepEqual(failed.revoked, ['blob:test-0']);
   const loaded = imageComponentHarness(); loaded.render(props);
   loaded.requests[0].resolve(new Blob(['photo'], { type: 'image/png' })); await tick();
   assert.equal(loaded.render(props).props.src, 'blob:test-0');

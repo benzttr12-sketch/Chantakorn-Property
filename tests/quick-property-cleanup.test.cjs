@@ -31,6 +31,10 @@ function component(relative, mocks, props) {
       if (!(index in hooks)) hooks[index] = typeof initial === 'function' ? initial() : initial;
       return [hooks[index], value => { hooks[index] = typeof value === 'function' ? value(hooks[index]) : value; }];
     },
+    useRef(initial) {
+      const index = cursor++;
+      return hooks[index] ||= { current: initial };
+    },
     useEffect() {},
   };
   const module = { exports: {} };
@@ -57,6 +61,9 @@ function quickEntry({ persist = async property => property } = {}) {
   const staff = { id: 'staff-fixture', full_name: 'ทีมงานทดสอบ', role: 'AGENT', avatar_url: '' };
   const modal = component('components/admin/QuickPropertyModal.tsx', {
     '@/lib/store/properties-store': { createProperty: async property => { saved.push(property); return persist(property); } },
+    'next/link': 'NextLink',
+    '@/lib/admin-operations': load('lib/admin-operations.ts'),
+    '@/lib/cloudflare-properties': { useCloudflarePropertyBackend: true },
     '@/lib/property-text-parser': parser,
     '@/data/locations': locations,
     '@/lib/feng-shui': { calculateFengShui: (direction, options) => {
