@@ -344,7 +344,15 @@
 .mobile-line-dock[data-compare-active="true"] { bottom: calc(14rem + env(safe-area-inset-bottom, 0px)); }
 
 @media (min-width: 768px) {
-  .mobile-compare-dock, .mobile-line-dock, .mobile-line-dock[data-compare-active="true"] { bottom: 2rem; }
+  .mobile-compare-dock, .mobile-line-dock { bottom: 2rem; }
+  /* The comparison buttons can wrap to a second row on tablets. */
+  .mobile-line-dock[data-compare-active="true"] { bottom: 11rem; }
+}
+
+@media (min-width: 1024px) {
+  /* Leave space to the right for the desktop LINE link, including its hover area. */
+  .mobile-compare-dock { right: 16rem; }
+  .mobile-line-dock[data-compare-active="true"] { bottom: 2rem; }
 }
 
 .home-experience :is(a, button, input, select, summary):focus-visible {
