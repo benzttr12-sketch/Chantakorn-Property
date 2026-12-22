@@ -2,34 +2,26 @@
 
 import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
-import { 
-  Users, 
-  Plus, 
-  Edit3, 
-  Trash2, 
-  RotateCcw, 
-  Check, 
-  X, 
-  Phone, 
-  MessageSquare, 
-  Facebook,
-  MapPin, 
-  Star, 
-  Award, 
-  ShieldCheck, 
-  Sparkles,
-  Save,
-  UserCheck,
-  UserPlus,
-  ArrowRight,
-  Search,
-  CheckCircle2
-} from 'lucide-react';
-import { ExtendedAgent } from '@/data/agents';
-import { fetchAgents, updateAgent, deleteAgent } from '@/lib/store/agents-store';
-import { fetchUsers, updateUserProfile } from '@/lib/store/properties-store';
-import { UserProfile } from '@/lib/types';
-import { formatFacebookUrl, formatLineUrl } from '@/lib/utils';
+import Link from 'next/link';
+import { Users, Plus, Edit3, Trash2, RotateCcw, X, Phone, MapPin, Save, UserPlus, Search, CheckCircle2, ExternalLink } from 'lucide-react';
+import type { ExtendedAgent } from '@/data/agents';
+import { agentFromMember, fetchAgents, updateAgent, deleteAgent } from '@/lib/store/agents-store';
+import { fetchUsers } from '@/lib/store/properties-store';
+import { getStoredUser } from '@/lib/auth-helpers';
+import { dataBackend } from '@/lib/backend';
+import type { UserProfile } from '@/lib/types';
+import AvatarEditor from '@/components/profile/AvatarEditor';
+
+function Portrait({ agent }: { agent: ExtendedAgent }) {
+  const [failed, setFailed] = useState('');
+  return (
+    <div className="relative flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-navy-950 text-2xl font-semibold text-gold-300">
+      {agent.photo_url && failed !== agent.photo_url
+        ? <Image src={agent.photo_url} alt={agent.name} fill unoptimized className="object-cover" referrerPolicy="no-referrer" onError={() => setFailed(agent.photo_url)} />
+        : agent.name.slice(0, 1)}
+    </div>
+  );
+}
 
 export default function AdminAgentsPage() {
   const [agents, setAgents] = useState<ExtendedAgent[]>([]);
@@ -43,109 +35,90 @@ export default function AdminAgentsPage() {
   const [busy, setBusy] = useState(false);
   const [syncLinkedProfile, setSyncLinkedProfile] = useState(false);
 
-  // Member selection helper
-  const [selectedMemberId, setSelectedMemberId] = useState<string>('');
-  const [memberImportSuccess, setMemberImportSuccess] = useState<string | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [query, setQuery] = useState('');
+  const [memberError, setMemberError] = useState(false);
+  const account = getStoredUser();
+  const linked = users.find(user => user.id === editingAgent?.user_id);
+  const canSync = linked && dataBackend === 'firebase' && (account?.role === 'ADMIN' || account?.id === linked.id);
+  const visible = agents.filter(agent => [agent.name, agent.zone, agent.phone, agent.specialty].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
 
   const showNotification = (msg: string) => {
     setNotification(msg);
     setTimeout(() => setNotification(null), 3500);
   };
 
-  useEffect(() => {
-    fetchAgents().then(setAgents).catch(() => setError('โหลดรายชื่อนายหน้าไม่สำเร็จ กรุณาลองอัปเดตรายการอีกครั้ง')).finally(() => setLoading(false));
-    fetchUsers().then(setUsers).catch(() => {});
+  function refresh() {
+    setLoading(true);
+    setError('');
+    setMemberError(false);
+    fetchAgents().then(setAgents).catch(() => setError('โหลดบัตรนายหน้าไม่ได้ กรุณาลองใหม่')).finally(() => setLoading(false));
+    fetchUsers().then(setUsers).catch(() => { setUsers([]); setMemberError(true); });
+  }
+  useEffect(() => { refresh(); }, []);
 
-    const handleUpdate = (e: any) => {
-      if (e.detail && Array.isArray(e.detail)) setAgents(e.detail);
-    };
-    window.addEventListener('chantakorn_agents_updated', handleUpdate);
-    return () => window.removeEventListener('chantakorn_agents_updated', handleUpdate);
-  }, []);
+  function openCard(agent?: ExtendedAgent) {
+    setIsCreating(!agent);
+    setSyncLinkedProfile(false);
+    setImageBusy(false);
+    setError('');
+    setNotification(null);
+    setEditingAgent(agent ? { ...agent } : {
+      id: `agent-${Date.now()}`, name: '', rank: 'นายหน้า', title: 'ที่ปรึกษาอสังหาริมทรัพย์',
+      phone: '', line_id: '', facebook: '', email: '', photo_url: '', bio: '',
+      specialty: '', zone: '', experienceYears: 0, closedDeals: 0, rating: 0, languages: ['ไทย'],
+    });
+  }
 
-  const handleEdit = (agent: ExtendedAgent) => {
-    setIsCreating(false);
-    setSelectedMemberId('');
-    setMemberImportSuccess(null);
+  function selectMember(id: string) {
+    if (!editingAgent) return;
     setSyncLinkedProfile(false);
     setError('');
-    setEditingAgent({ ...agent });
-  };
-
-  const handleCreateNew = () => {
-    const newAgent: ExtendedAgent = {
-      id: `agent-${Date.now()}`,
-      name: '',
-      rank: 'นายหน้า',
-      title: 'ที่ปรึกษาอสังหาริมทรัพย์มืออาชีพ',
-      phone: '',
-      line_id: '',
-      facebook: '',
-      email: '',
-      photo_url: '',
-      bio: 'พร้อมให้คำปรึกษา แนะนำการซื้อ-ขาย-เช่า-ขายฝาก อสังหาริมทรัพย์ในหาดใหญ่และสงขลาอย่างมืออาชีพ',
-      specialty: 'บ้านเดี่ยว, คอนโด, ทาวน์โฮม, ที่ดิน',
-      zone: 'โซนหาดใหญ่ – สงขลา',
-      experienceYears: 0,
-      closedDeals: 0,
-      rating: 0,
-      languages: ['ไทย'],
-    };
-    setIsCreating(true);
-    setSelectedMemberId('');
-    setMemberImportSuccess(null);
-    setSyncLinkedProfile(false);
-    setError('');
-    setEditingAgent(newAgent);
-  };
-
-  const handleSelectMemberToImport = (userId: string) => {
-    setSelectedMemberId(userId);
-    if (!userId) return;
-
-    const member = users.find((u) => u.id === userId);
-    if (!member) return;
-
-    if (editingAgent) {
-      setEditingAgent({
-        ...editingAgent,
-        user_id: member.id,
-        name: member.full_name,
-        phone: member.phone || editingAgent.phone || '',
-        email: member.email || editingAgent.email || '',
-        line_id: member.line_id || editingAgent.line_id || '',
-        facebook: member.facebook || editingAgent.facebook || '',
-        photo_url: member.avatar_url || editingAgent.photo_url || '',
-        rank: member.role === 'ADMIN' ? 'แอดมิน' : 'นายหน้า',
-        title: member.role === 'ADMIN' ? 'ผู้บริหาร & หัวหน้าฝ่ายที่ปรึกษา' : 'ที่ปรึกษาอสังหาริมทรัพย์มืออาชีพ',
-        bio: member.bio || editingAgent.bio || 'พร้อมดูแลและให้คำปรึกษาด้านอสังหาริมทรัพย์อย่างจริงใจและตรงไปตรงมา',
-      });
-      setMemberImportSuccess(`ดึงข้อมูลสมาชิก "${member.full_name}" เรียบร้อยแล้ว`);
-      setTimeout(() => setMemberImportSuccess(null), 4000);
+    if (!id) {
+      // Undo an import, restoring the saved card or a clean new draft.
+      const original = agents.find(agent => agent.id === editingAgent.id);
+      if (!original) openCard();
+      else setEditingAgent({ ...original, user_id: '' });
+      return;
     }
-  };
+    const member = users.find(user => user.id === id);
+    if (!member) return;
+    const duplicate = agents.find(agent => agent.user_id === id && agent.id !== editingAgent.id);
+    if (duplicate) {
+      setError('สมาชิกคนนี้มีบัตรนายหน้าแล้ว กรุณาแก้ไขบัตรเดิม');
+      return;
+    }
+    setEditingAgent(agentFromMember(editingAgent, member));
+  }
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingAgent || busy) return;
-    if (!editingAgent.name.trim() || !editingAgent.phone.trim()) {
-      setError('กรุณากรอกชื่อและเบอร์โทรศัพท์');
+    if (!editingAgent || busy || imageBusy) return;
+    const card = { ...editingAgent };
+    for (const key of ['name', 'title', 'phone', 'line_id', 'email', 'facebook', 'zone', 'specialty', 'bio', 'photo_url'] as const) {
+      card[key] = card[key]?.trim() || '';
+    }
+    if (!card.name || !(card.phone || card.line_id || card.facebook)) {
+      setError('กรุณากรอกชื่อ และอย่างน้อยหนึ่งช่องทางติดต่อจากเบอร์โทรศัพท์ LINE หรือ Facebook');
+      return;
+    }
+    if (syncLinkedProfile && !canSync) {
+      setError('กรุณาตรวจสอบบัญชีที่เชื่อมโยงอีกครั้ง');
       return;
     }
     setBusy(true);
     setError('');
     try {
-      const targetUserId = editingAgent.user_id || selectedMemberId;
-      if (syncLinkedProfile && targetUserId) {
-        const updatedUsers = await updateUserProfile(targetUserId, {
-          full_name: editingAgent.name, phone: editingAgent.phone, line_id: editingAgent.line_id,
-          facebook: editingAgent.facebook, avatar_url: editingAgent.photo_url, bio: editingAgent.bio,
-        });
-        setUsers(updatedUsers);
-      }
-      const updated = await updateAgent(editingAgent.id, { ...editingAgent, user_id: targetUserId || undefined });
+      const updated = await updateAgent(card.id, card, syncLinkedProfile);
       setAgents(updated);
-      showNotification('บันทึกข้อมูลนายหน้าที่แสดงบนหน้าเว็บแล้ว');
+      if (syncLinkedProfile) {
+        setUsers(old => old.map(user => user.id === card.user_id ? {
+          ...user, full_name: card.name, phone: card.phone, line_id: card.line_id,
+          facebook: card.facebook, avatar_url: card.photo_url, bio: card.bio,
+        } : user));
+      }
+      setQuery('');
+      showNotification(syncLinkedProfile ? 'บันทึกบัตรนายหน้าและโปรไฟล์แล้ว' : 'บันทึกบัตรนายหน้าบนเว็บไซต์แล้ว');
       setEditingAgent(null);
       setIsCreating(false);
     } catch (failure) {
@@ -167,247 +140,92 @@ export default function AdminAgentsPage() {
     } finally { setBusy(false); }
   };
 
-  const handleRefresh = async () => {
-    setLoading(true);
-    setError('');
-    try { setAgents(await fetchAgents()); }
-    catch { setError('โหลดรายชื่อนายหน้าไม่สำเร็จ กรุณาลองอีกครั้ง'); }
-    finally { setLoading(false); }
-  };
-
   return (
-    <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-8">
-      {/* Toast Notification */}
-      {notification && (
-        <div role="status" className="fixed top-6 right-6 z-50 bg-emerald-600 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center space-x-2 text-xs sm:text-sm font-bold animate-fadeIn">
-          <Check className="w-4 h-4" />
-          <span>{notification}</span>
-        </div>
-      )}
-
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200 shadow-xs">
+    <div className="mx-auto max-w-6xl space-y-5 text-navy-950">
+      <div className="flex flex-wrap items-center justify-between gap-5 rounded-3xl bg-linear-to-br from-navy-950 to-[#11454a] p-6 text-white sm:p-8">
         <div>
-          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-gold-50 border border-gold-200 text-gold-800 text-xs font-bold mb-2">
-            <UserCheck className="w-3.5 h-3.5 text-gold-600" />
-            <span>จัดการระบบนายหน้าแนะนำ (Featured Agents Management)</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-navy-950">
-            ระบบนายหน้าแนะนำ & ที่ปรึกษาประจำพื้นที่
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            เพิ่มนายหน้าใหม่โดยสามารถดึงข้อมูลจากสมาชิกในระบบได้ทันที และแก้ไขรายละเอียดที่แสดงบนหน้าแรก
-          </p>
+          <Link href="/about#about-team" className="inline-flex items-center gap-2 text-sm font-semibold text-gold-300">ดูหน้าทีมงาน <ExternalLink className="size-4" /></Link>
+          <h1 className="mt-2 text-2xl font-bold sm:text-3xl">นายหน้าแนะนำ</h1>
+          <p className="mt-2 text-sm leading-6 text-slate-200">จัดการรูปและข้อมูลติดต่อที่แสดงบนหน้าแรกและหน้าทีมงาน</p>
         </div>
-
-        <div className="flex items-center space-x-3">
-          <button
-            type="button"
-            onClick={handleRefresh}
-            className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors flex items-center space-x-1.5 cursor-pointer"
-            title="อัปเดตรายการ"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">อัปเดตรายการ</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCreateNew}
-            className="px-4 py-2.5 bg-navy-950 hover:bg-navy-900 text-gold-400 text-xs font-black rounded-xl shadow-md flex items-center space-x-1.5 transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4 text-gold-400" />
-            <span>เพิ่มนายหน้าใหม่</span>
-          </button>
-        </div>
+        <button type="button" onClick={() => openCard()} disabled={busy || loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold-300 px-5 text-sm font-bold text-navy-950 disabled:opacity-60"><Plus className="size-4" />เพิ่มนายหน้าใหม่</button>
       </div>
-
-      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
-      {loading && <p role="status" className="text-sm text-slate-500">กำลังโหลดรายชื่อนายหน้า…</p>}
-      {!loading && !error && agents.length === 0 && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">ยังไม่มีนายหน้าแนะนำ เริ่มจากเพิ่มข้อมูลหรือเลือกสมาชิกที่มีอยู่</p>}
-      {/* Agents Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {agents.map((agent) => (
-          <div
-            key={agent.id}
-            className="bg-white rounded-3xl border border-slate-200 shadow-xs hover:shadow-lg transition-all overflow-hidden flex flex-col justify-between"
-          >
-            <div>
-              {/* Agent Photo & Header */}
-              <div className="relative h-56 w-full bg-slate-100">
-                {agent.photo_url ? <Image
-                  src={agent.photo_url}
-                  alt={agent.name}
-                  fill
-                  sizes="(max-width: 768px) 100vw, 33vw"
-                  className="object-cover"
-                  referrerPolicy="no-referrer"
-                /> : <span className="flex h-full items-center justify-center bg-navy-900 text-2xl font-bold text-gold-300">{agent.name.slice(0, 1)}</span>}
-                <div className="absolute inset-0 bg-linear-to-t/srgb from-navy-950/90 via-navy-950/20 to-transparent" />
-                
-                <div className="absolute top-3 right-3 bg-white/95 px-2.5 py-1 rounded-full text-xs font-bold text-slate-800 flex items-center space-x-1 shadow-xs">
-                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  <span className="font-mono">{agent.rating ? agent.rating.toFixed(1) : 'ยังไม่มีคะแนน'}</span>
-                </div>
-
-                <div className="absolute top-3 left-3 bg-navy-950/80 text-gold-400 text-[10px] font-bold px-2.5 py-1 rounded-full border border-gold-400/40">
-                  {agent.rank || 'นายหน้า'}
-                </div>
-
-                <div className="absolute bottom-3 left-4 right-4 text-white">
-                  <span className="text-[11px] font-medium text-gold-300 block">{agent.title}</span>
-                  <h3 className="text-base font-black truncate">{agent.name}</h3>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex min-h-11 min-w-0 flex-1 basis-56 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3">
+          <Search className="size-4 shrink-0 text-slate-500" />
+          <input type="search" className="w-full min-w-0 bg-transparent py-2 text-sm" placeholder="ค้นหาชื่อ เบอร์โทร หรือพื้นที่" aria-label="ค้นหานายหน้า" value={query} onChange={e => setQuery(e.target.value)} />
+        </label>
+        <span className="inline-flex items-center gap-2 text-sm text-slate-600"><Users className="size-4" />{visible.length} จาก {agents.length} คน</span>
+        <button type="button" onClick={refresh} disabled={busy || loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold"><RotateCcw className="size-4" />อัปเดตรายการ</button>
+      </div>
+      {notification && <p role="status" className="flex items-center gap-2 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800"><CheckCircle2 className="size-4" />{notification}</p>}
+      {error && !editingAgent && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">{error}</p>}
+      {loading && <p role="status">กำลังโหลดบัตรนายหน้า…</p>}
+      {!loading && !error && !visible.length && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">{query ? 'ไม่พบข้อมูลที่ค้นหา' : 'ยังไม่มีนายหน้าแนะนำ'}</p>}
+      <div className="grid gap-5 lg:grid-cols-2">
+        {visible.map(agent => {
+          const owner = users.find(user => user.id === agent.user_id);
+          return (
+            <article key={agent.id} className="flex min-w-0 flex-col rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+              <div className="flex items-center gap-4">
+                <Portrait agent={agent} />
+                <div className="min-w-0">
+                  <p className="break-words text-xs font-medium text-gold-700">{agent.title || agent.rank}</p>
+                  <h2 className="mt-1 break-words text-lg font-bold">{agent.name}</h2>
+                  {agent.zone && <p className="mt-1 flex items-start gap-1 text-sm text-slate-600"><MapPin className="mt-1 size-3.5 shrink-0" /><span className="break-words">{agent.zone}</span></p>}
                 </div>
               </div>
-
-              {/* Agent Details */}
-              <div className="p-5 space-y-3 text-xs">
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/70 space-y-1">
-                  <div className="flex items-center space-x-1 text-slate-700">
-                    <MapPin className="w-3.5 h-3.5 text-gold-600 shrink-0" />
-                    <span className="font-bold">พื้นที่:</span>
-                    <span className="text-navy-950 font-medium truncate">{agent.zone}</span>
-                  </div>
-                  <div className="flex items-center space-x-1 text-slate-700">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                    <span className="font-bold">ความเชี่ยวชาญ:</span>
-                    <span className="text-slate-600 truncate">{agent.specialty}</span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-center text-slate-600">
-                  <div className="p-2 bg-slate-50 rounded-xl border border-slate-100">
-                    <span className="block text-[10px] text-slate-400">ปิดการขาย</span>
-                    <strong className="text-navy-950 font-bold font-mono">{agent.closedDeals ?? 0}+ รายการ</strong>
-                  </div>
-                  <div className="p-2 bg-slate-50 rounded-xl border border-slate-100">
-                    <span className="block text-[10px] text-slate-400">ประสบการณ์</span>
-                    <strong className="text-navy-950 font-bold font-mono">{agent.experienceYears ?? 0} ปี</strong>
-                  </div>
-                </div>
-
-                <p className="text-slate-500 line-clamp-2 text-[11px] leading-relaxed">
-                  {agent.bio}
-                </p>
-
-                <div className="pt-2 border-t border-slate-100 grid grid-cols-3 gap-1 text-[10px] font-bold">
-                  <div className="flex items-center space-x-1 text-slate-700 truncate" title={`โทร: ${agent.phone}`}>
-                    <Phone className="w-3 h-3 text-navy-900 shrink-0" />
-                    <span className="font-mono truncate">{agent.phone}</span>
-                  </div>
-                  <div className="flex items-center space-x-1 text-[#06C755] truncate" title={`LINE: ${agent.line_id || '@930xzcyi'}`}>
-                    <MessageSquare className="w-3 h-3 shrink-0" />
-                    <span className="truncate">{agent.line_id || '@930xzcyi'}</span>
-                  </div>
-                  <a 
-                    href={formatFacebookUrl(agent.facebook)} 
-                    target="_blank" 
-                    rel="noopener noreferrer" 
-                    className="flex items-center space-x-1 text-[#1877F2] hover:underline truncate"
-                    title="เปิด Facebook นายหน้า"
-                  >
-                    <Facebook className="w-3 h-3 shrink-0 fill-current" />
-                    <span className="truncate">Facebook</span>
-                  </a>
-                </div>
+              <p className="my-4 break-words rounded-xl bg-slate-50 px-3 py-2.5 text-xs leading-5 text-slate-600">{owner ? 'เชื่อมกับบัญชี ' + owner.full_name : agent.user_id ? 'ยังตรวจสอบบัญชีที่เชื่อมไม่ได้' : 'บัตรอิสระ · ไม่ได้เชื่อมบัญชี'}</p>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 break-all text-sm">
+                {agent.phone && <span className="inline-flex items-center gap-2"><Phone className="size-4 text-gold-600" />{agent.phone}</span>}
+                {agent.line_id && <span className="text-emerald-800">LINE · {agent.line_id}</span>}
+                {agent.facebook && <span className="text-blue-800">Facebook</span>}
               </div>
-            </div>
-
-            {/* Action Buttons */}
-            <div className="p-4 bg-slate-50 border-t border-slate-100 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleEdit(agent)}
-                className="py-2.5 px-3 rounded-xl bg-navy-950 hover:bg-navy-900 text-gold-400 text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-                <span>แก้ไขข้อมูล</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleDelete(agent.id, agent.name)}
-                className="py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>ลบ</span>
-              </button>
-            </div>
-          </div>
-        ))}
+              {agent.specialty && <p className="mt-3 break-words text-sm leading-6 text-slate-600">{agent.specialty}</p>}
+              <div className="mt-auto flex gap-2 pt-5">
+                <button type="button" disabled={busy || loading} onClick={() => openCard(agent)} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-navy-950 px-4 text-sm font-semibold text-white"><Edit3 className="size-4 text-gold-300" />แก้ไขข้อมูล</button>
+                <button type="button" disabled={busy || loading} onClick={() => handleDelete(agent.id, agent.name)} aria-label={`ลบบัตรของ ${agent.name}`} className="flex size-11 items-center justify-center rounded-xl border border-red-100 text-red-700"><Trash2 className="size-4" /></button>
+              </div>
+            </article>
+          );
+        })}
       </div>
 
       {/* EDIT / CREATE MODAL */}
       {editingAgent && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-slate-200 shadow-2xl animate-in fade-in zoom-in-95">
-            {/* Modal Header */}
-            <div className="p-6 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
-              <div>
-                <h3 className="text-lg font-black text-navy-950">
-                  {isCreating ? 'เพิ่มนายหน้าแนะนำใหม่' : `แก้ไขข้อมูล: ${editingAgent.name || 'นายหน้า'}`}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {isCreating ? 'สามารถเลือกดึงข้อมูลจากสมาชิกที่มีอยู่ในระบบได้ทันที' : 'ปรับปรุงข้อมูลโปรไฟล์นายหน้าที่แสดงบนหน้าแรก'}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={busy}
-                  onClick={() => setEditingAgent(null)}
-                className="p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+          <div role="dialog" aria-modal="true" aria-labelledby="agent-heading" className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-2xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white p-4 sm:px-6">
+              <h3 id="agent-heading" className="text-lg font-bold">{isCreating ? 'เพิ่มนายหน้าใหม่' : 'แก้ไขบัตรนายหน้า'}</h3>
+              <button type="button" aria-label="ปิดหน้าต่าง" disabled={busy} onClick={() => { setEditingAgent(null); setError(''); }} className="rounded-full p-2 text-slate-600 hover:bg-slate-100"><X className="size-5" /></button>
             </div>
-
-            {/* Modal Form */}
-            <form onSubmit={handleSave} aria-busy={busy} className="p-6 space-y-5">
-              {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-              {(editingAgent.user_id || selectedMemberId) && <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm"><input type="checkbox" checked={syncLinkedProfile} onChange={event => setSyncLinkedProfile(event.target.checked)} className="mt-1" /><span>อัปเดตข้อมูลติดต่อของสมาชิกที่เชื่อมโยงด้วย<span className="mt-1 block text-xs text-slate-500">ใช้สิทธิ์แก้ไขสมาชิกของคุณ โดยไม่เปลี่ยนสิทธิ์เข้าสู่ระบบ</span></span></label>}
-              {/* MEMBER SELECTION BOX (ดึงข้อมูลของสมาชิก) */}
-              <div className="bg-linear-to-r/srgb from-gold-50/80 to-amber-50/50 p-4 rounded-2xl border border-gold-200 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-black text-navy-950 flex items-center space-x-1.5">
-                    <UserPlus className="w-4 h-4 text-gold-600" />
-                    <span>ดึงข้อมูลจากสมาชิกในระบบ (Import Member Data)</span>
-                  </label>
-                  <span className="text-[11px] text-gold-800 font-medium">
-                    {users.length} สมาชิกในระบบ
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                  <div className="sm:col-span-12">
-                    <select
-                      value={selectedMemberId}
-                      onChange={(e) => handleSelectMemberToImport(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-white border border-gold-300 rounded-xl text-xs font-bold text-navy-950 focus:ring-2 focus:ring-gold-500 outline-hidden"
-                    >
-                      <option value="">-- เลือกสมาชิกเพื่อดึงข้อมูลอัตโนมัติ (คลิกเพื่อเลือก) --</option>
-                      {users.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          👤 {u.full_name} ({u.role === 'ADMIN' ? 'ผู้ดูแลระบบ' : u.role === 'AGENT' ? 'นายหน้า' : 'สมาชิกทั่วไป'}) - {u.email || u.phone || 'ไม่มีอีเมล'}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {memberImportSuccess && (
-                  <div className="flex items-center space-x-1.5 text-xs text-emerald-700 font-bold bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200 animate-fadeIn">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>{memberImportSuccess}</span>
-                  </div>
-                )}
-              </div>
-
+            <form onSubmit={handleSave} aria-busy={busy || imageBusy} className="space-y-5 p-4 sm:p-6">
+              <fieldset disabled={busy || imageBusy} className="min-w-0 space-y-3 rounded-2xl border border-amber-100 bg-amber-50/60 p-4">
+                <label htmlFor="linked-member" className="flex items-center gap-2 text-sm font-bold"><UserPlus className="size-4" />บัญชีที่เชื่อมกับบัตรนี้</label>
+                <select id="linked-member" value={editingAgent.user_id || ''} disabled={memberError} onChange={e => selectMember(e.target.value)}
+                  className="min-h-11 w-full min-w-0 rounded-xl border border-amber-200 bg-white px-3 text-sm">
+                  <option value="">ไม่เชื่อมบัญชี</option>
+                  {editingAgent.user_id && !linked && <option value={editingAgent.user_id}>ยังตรวจสอบบัญชีที่เชื่อมไม่ได้</option>}
+                  {users.map(user => {
+                    const used = agents.some(row => row.id !== editingAgent.id && row.user_id === user.id);
+                    return <option key={user.id} value={user.id} disabled={used}>{user.full_name} · {user.email || user.phone || 'สมาชิก'}{used ? ' (มีบัตรแล้ว)' : ''}</option>;
+                  })}
+                </select>
+                {memberError ? <p className="text-xs text-amber-900">โหลดบัญชีไม่ได้ กรุณาปิดหน้าต่างแล้วกดอัปเดตรายการ</p>
+                  : <p className="text-xs leading-5 text-slate-700">การเลือกบัญชีจะนำชื่อ รูป และข้อมูลติดต่อมาใส่ในแบบฟอร์ม กรุณาตรวจก่อนเผยแพร่ การเปลี่ยนคนจะล้างข้อมูลของคนเดิมในแบบฟอร์ม</p>}
+                {linked && <button type="button" className="min-h-10 rounded-xl border border-amber-200 bg-white px-3 text-sm font-medium" onClick={() => selectMember(linked.id)}>ดึงข้อมูลล่าสุดจากโปรไฟล์</button>}
+              </fieldset>
+              <AvatarEditor key={editingAgent.user_id || editingAgent.id} value={editingAgent.photo_url}
+                onChange={photo_url => setEditingAgent(previous => previous && { ...previous, photo_url })}
+                onBusy={setImageBusy} disabled={busy} allowLink />
+              <p className="text-xs leading-5 text-slate-600">ใส่อย่างน้อยหนึ่งช่องทางติดต่อ · โทรศัพท์ LINE หรือ Facebook</p>
+              <fieldset disabled={busy} className="min-w-0">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-navy-950 mb-1">
+                  <label htmlFor="agent-field-1" className="block text-xs font-bold text-navy-950 mb-1">
                     ชื่อ - นามสกุล (พร้อมชื่อเล่น) *
                   </label>
-                  <input
+                  <input id="agent-field-1"
                     type="text"
                     required
                     value={editingAgent.name}
@@ -418,12 +236,12 @@ export default function AdminAgentsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-navy-950 mb-1">
-                    ตำแหน่ง / ยศในระบบ
+                  <label htmlFor="agent-field-2" className="block text-xs font-bold text-navy-950 mb-1">
+                    ป้ายตำแหน่งบนบัตร
                   </label>
-                  <select
+                  <select id="agent-field-2"
                     value={editingAgent.rank || 'นายหน้า'}
-                    onChange={(e) => setEditingAgent({ ...editingAgent, rank: e.target.value as any })}
+                    onChange={(e) => setEditingAgent({ ...editingAgent, rank: e.target.value as ExtendedAgent['rank'] })}
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-navy-950 focus:ring-2 focus:ring-gold-400 outline-hidden"
                   >
                     <option value="แอดมิน">แอดมิน (Admin / ผู้บริหาร)</option>
@@ -432,10 +250,10 @@ export default function AdminAgentsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-navy-950 mb-1">
+                  <label htmlFor="agent-field-3" className="block text-xs font-bold text-navy-950 mb-1">
                     ชื่อตำแหน่งทางการ (Title)
                   </label>
-                  <input
+                  <input id="agent-field-3"
                     type="text"
                     value={editingAgent.title}
                     onChange={(e) => setEditingAgent({ ...editingAgent, title: e.target.value })}
@@ -445,12 +263,11 @@ export default function AdminAgentsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-navy-950 mb-1">
-                    เบอร์โทรศัพท์ติดต่อ *
+                  <label htmlFor="agent-field-4" className="block text-xs font-bold text-navy-950 mb-1">
+                    เบอร์โทรศัพท์ติดต่อ
                   </label>
-                  <input
+                  <input id="agent-field-4"
                     type="tel"
-                    required
                     value={editingAgent.phone}
                     onChange={(e) => setEditingAgent({ ...editingAgent, phone: e.target.value })}
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-mono text-navy-950 focus:ring-2 focus:ring-gold-400 outline-hidden"
@@ -459,10 +276,10 @@ export default function AdminAgentsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-navy-950 mb-1">
+                  <label htmlFor="agent-field-5" className="block text-xs font-bold text-navy-950 mb-1">
                     LINE Official หรือ LINE ID
                   </label>
-                  <input
+                  <input id="agent-field-5"
                     type="text"
                     value={editingAgent.line_id}
                     onChange={(e) => setEditingAgent({ ...editingAgent, line_id: e.target.value })}
@@ -472,10 +289,10 @@ export default function AdminAgentsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-navy-950 mb-1">
+                  <label htmlFor="agent-field-6" className="block text-xs font-bold text-navy-950 mb-1">
                     อีเมลติดต่อ
                   </label>
-                  <input
+                  <input id="agent-field-6"
                     type="email"
                     value={editingAgent.email}
                     onChange={(e) => setEditingAgent({ ...editingAgent, email: e.target.value })}
@@ -485,10 +302,10 @@ export default function AdminAgentsPage() {
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-navy-950 mb-1">
+                  <label htmlFor="agent-field-7" className="block text-xs font-bold text-navy-950 mb-1">
                     ลิงก์ Facebook (Facebook Profile / Page URL)
                   </label>
-                  <input
+                  <input id="agent-field-7"
                     type="text"
                     value={editingAgent.facebook || ''}
                     onChange={(e) => setEditingAgent({ ...editingAgent, facebook: e.target.value })}
@@ -497,24 +314,11 @@ export default function AdminAgentsPage() {
                   />
                 </div>
 
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-navy-950 mb-1">
-                    URL รูปโปรไฟล์ (Photo URL)
-                  </label>
-                  <input
-                    type="url"
-                    value={editingAgent.photo_url}
-                    onChange={(e) => setEditingAgent({ ...editingAgent, photo_url: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-navy-950 focus:ring-2 focus:ring-gold-400 outline-hidden"
-                    placeholder="https://images.unsplash.com/photo-..."
-                  />
-                </div>
-
                 <div>
-                  <label className="block text-xs font-bold text-navy-950 mb-1">
+                  <label htmlFor="agent-field-8" className="block text-xs font-bold text-navy-950 mb-1">
                     พื้นที่รับผิดชอบ (Zone)
                   </label>
-                  <input
+                  <input id="agent-field-8"
                     type="text"
                     value={editingAgent.zone}
                     onChange={(e) => setEditingAgent({ ...editingAgent, zone: e.target.value })}
@@ -524,10 +328,10 @@ export default function AdminAgentsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-navy-950 mb-1">
+                  <label htmlFor="agent-field-9" className="block text-xs font-bold text-navy-950 mb-1">
                     ความเชี่ยวชาญเฉพาะทาง (Specialty)
                   </label>
-                  <input
+                  <input id="agent-field-9"
                     type="text"
                     value={editingAgent.specialty}
                     onChange={(e) => setEditingAgent({ ...editingAgent, specialty: e.target.value })}
@@ -538,12 +342,12 @@ export default function AdminAgentsPage() {
 
                 <div className="grid grid-cols-3 gap-2 sm:col-span-2">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    <label htmlFor="agent-field-10" className="block text-[11px] font-bold text-slate-700 mb-1">
                       ประสบการณ์ (ปี)
                     </label>
-                    <input
+                  <input id="agent-field-10"
                       type="number"
-                      min="1"
+                      min="0"
                       value={editingAgent.experienceYears}
                       onChange={(e) => setEditingAgent({ ...editingAgent, experienceYears: Number(e.target.value) })}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-navy-950 focus:ring-2 focus:ring-gold-400 outline-hidden"
@@ -551,10 +355,10 @@ export default function AdminAgentsPage() {
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    <label htmlFor="agent-field-11" className="block text-[11px] font-bold text-slate-700 mb-1">
                       ปิดการขาย (รายการ)
                     </label>
-                    <input
+                  <input id="agent-field-11"
                       type="number"
                       min="0"
                       value={editingAgent.closedDeals}
@@ -564,13 +368,13 @@ export default function AdminAgentsPage() {
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    <label htmlFor="agent-field-12" className="block text-[11px] font-bold text-slate-700 mb-1">
                       คะแนนรีวิว (Rating)
                     </label>
-                    <input
+                  <input id="agent-field-12"
                       type="number"
                       step="0.1"
-                      min="1"
+                      min="0"
                       max="5"
                       value={editingAgent.rating}
                       onChange={(e) => setEditingAgent({ ...editingAgent, rating: Number(e.target.value) })}
@@ -580,10 +384,10 @@ export default function AdminAgentsPage() {
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-navy-950 mb-1">
+                  <label htmlFor="agent-field-13" className="block text-xs font-bold text-navy-950 mb-1">
                     ประวัติและคำแนะนำตัว (Bio)
                   </label>
-                  <textarea
+                  <textarea id="agent-field-13"
                     rows={3}
                     value={editingAgent.bio}
                     onChange={(e) => setEditingAgent({ ...editingAgent, bio: e.target.value })}
@@ -593,23 +397,30 @@ export default function AdminAgentsPage() {
                 </div>
               </div>
 
-              {/* Modal Footer */}
+              </fieldset>
+              {linked && canSync && <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+                <input type="checkbox" disabled={busy} checked={syncLinkedProfile} onChange={e => setSyncLinkedProfile(e.target.checked)} className="mt-1 size-4 shrink-0" />
+                <span>อัปเดตโปรไฟล์ของ {linked.full_name} ด้วย
+                  <span className="mt-1 block text-xs leading-5 text-slate-600">แทนที่ชื่อ รูป โทรศัพท์ LINE Facebook และคำแนะนำตัว รวมถึงช่องที่เว้นว่าง สิทธิ์และอีเมลเข้าสู่ระบบจะคงเดิม</span>
+                </span>
+              </label>}
+              {error && <p role="alert" className="break-words rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
               <div className="pt-4 border-t border-slate-100 flex items-center justify-end space-x-3">
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => setEditingAgent(null)}
+                  onClick={() => { setEditingAgent(null); setError(''); }}
                   className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
-                  disabled={busy}
+                  disabled={busy || imageBusy}
                   className="px-6 py-2.5 rounded-xl bg-navy-950 hover:bg-navy-900 text-gold-400 text-xs font-black shadow-md flex items-center space-x-2 transition-all cursor-pointer"
                 >
                   <Save className="w-4 h-4 text-gold-400" />
-                  <span>{busy ? 'กำลังบันทึก…' : 'บันทึกข้อมูลนายหน้า'}</span>
+                  <span>{busy ? 'กำลังบันทึก…' : imageBusy ? 'กำลังเตรียมรูป…' : syncLinkedProfile ? 'บันทึกทั้งสองที่' : 'บันทึกข้อมูลนายหน้า'}</span>
                 </button>
               </div>
             </form>

@@ -23,7 +23,7 @@ import {
   where,
   Firestore
 } from 'firebase/firestore';
-import { getAgents, syncAgentsFromUsers } from '@/lib/store/agents-store';
+import { getAgents } from '@/lib/store/agents-store';
 import { logPropertyChanges, recordPropertyHistory } from '@/lib/store/property-history-store';
 import { logSystemActivity } from '@/lib/store/activity-store';
 
@@ -106,11 +106,10 @@ function rowToProperty(property: Property): Property {
   if (!useCloudflarePropertyBackend && typeof window !== 'undefined') {
     try {
       const allAgents = getAgents();
-      // Match by agent_id, agent.id, or user id
-      const matched = allAgents.find(a => 
-        (property.agent_id && (a.id === property.agent_id || a.user_id === property.agent_id)) ||
-        (resolvedAgent && (a.id === resolvedAgent.id || a.user_id === resolvedAgent.user_id || (a.email && a.email.toLowerCase() === resolvedAgent.email?.toLowerCase())))
-      );
+      const assigned = property.agent_id || resolvedAgent?.id;
+      const owner = resolvedAgent?.user_id;
+      const matched = allAgents.find(a => assigned && a.id === assigned)
+        || allAgents.find(a => a.user_id && (a.user_id === assigned || (!property.agent_id && a.user_id === owner)));
 
       if (matched) {
         resolvedAgent = matched;
@@ -565,8 +564,7 @@ export async function fetchUsers(): Promise<UserProfile[]> {
   } else {
     usersList = getLocalUsers();
   }
-  // A view projection only: fetching profiles never creates cloud agents or profiles.
-  syncAgentsFromUsers(usersList);
+  // A private profile read must never overwrite the public card cache.
   return usersList;
 }
 
@@ -580,13 +578,9 @@ export async function addUser(user: UserProfile): Promise<UserProfile[]> {
     const newId = user.id || `user-${Date.now()}`;
     const newUser = { ...user, id: newId, created_at: new Date().toISOString() };
     await setDoc(doc(firestore, 'profiles', newId), JSON.parse(JSON.stringify(newUser)));
-    const all = await fetchUsers();
-    syncAgentsFromUsers(all);
-    return all;
+    return fetchUsers();
   }
-  const updated = addLocalUser(user);
-  syncAgentsFromUsers(updated);
-  return updated;
+  return addLocalUser(user);
 }
 
 export function addLocalUser(user: UserProfile): UserProfile[] {
@@ -596,7 +590,6 @@ export function addLocalUser(user: UserProfile): UserProfile[] {
   }
   const updated = [user, ...users];
   saveLocalUsers(updated);
-  syncAgentsFromUsers(updated);
   return updated;
 }
 
@@ -614,9 +607,6 @@ export async function updateUserProfile(userId: string, updates: Partial<UserPro
     saveLocalUsers(updated);
     all = updated;
   }
-
-  // Sync to agents store
-  syncAgentsFromUsers(all);
 
   // If role is updated, log to system activities
   if (updates.role) {
@@ -647,18 +637,13 @@ export async function deleteUser(userId: string): Promise<UserProfile[]> {
   const firestore: Firestore | null = db;
   if (dataBackend === 'firebase' && firestore) {
     await deleteDoc(doc(firestore, 'profiles', userId));
-    const all = await fetchUsers();
-    syncAgentsFromUsers(all);
-    return all;
+    return fetchUsers();
   }
-  const updated = deleteLocalUser(userId);
-  syncAgentsFromUsers(updated);
-  return updated;
+  return deleteLocalUser(userId);
 }
 
 export function deleteLocalUser(userId: string): UserProfile[] {
   const updated = getLocalUsers().filter(user => user.id !== userId);
   saveLocalUsers(updated);
-  syncAgentsFromUsers(updated);
   return updated;
 }

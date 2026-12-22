@@ -11,7 +11,7 @@ import {
   updateProfile,
   User,
 } from 'firebase/auth';
-import { doc, getDocFromServer, setDoc } from 'firebase/firestore';
+import { collection, doc, getDocs, getDocFromServer, query, runTransaction, setDoc, where } from 'firebase/firestore';
 import { dataBackend } from '@/lib/backend';
 import { UserProfile } from '@/lib/types';
 
@@ -129,7 +129,7 @@ export async function syncFirebaseUserProfile(user: User, customFullName?: strin
     email,
     full_name: data.full_name || user.displayName || 'ผู้ใช้งาน',
     role: user.emailVerified && validRole(data.role) ? data.role : 'USER',
-    avatar_url: data.avatar_url || user.photoURL || '',
+    avatar_url: data.avatar_url ?? user.photoURL ?? '',
   };
   const previousProfile = JSON.stringify(verifiedProfile, Object.keys(verifiedProfile || {}).sort());
   const nextProfile = JSON.stringify(profile, Object.keys(profile).sort());
@@ -163,7 +163,17 @@ export async function getCurrentUserProfile(options: { surfaceRedirectError?: bo
   return null;
 }
 
-export async function updateCurrentUserProfile(updates: ProfileUpdates): Promise<UserProfile> {
+/** Only explicitly linked cards are eligible. An email match never grants a link. */
+export async function linkedAgentCards(userId: string) {
+  if (!db || !auth?.currentUser || auth.currentUser.uid !== userId) return [];
+  const snapshot = await getDocs(query(collection(db, 'agents'), where('user_id', '==', userId)));
+  return snapshot.docs.map(item => ({ id: item.id, name: String(item.data().name || '') }));
+}
+
+export async function updateCurrentUserProfile(
+  updates: ProfileUpdates,
+  options?: { expectedUserId: string; agentId?: string },
+): Promise<UserProfile> {
   const generation = sessionGeneration;
   const safeUpdates = Object.fromEntries(PROFILE_FIELDS.filter(key => updates[key] !== undefined).map(key => [key, updates[key]])) as ProfileUpdates;
   const current = await getCurrentUserProfile();
@@ -172,9 +182,31 @@ export async function updateCurrentUserProfile(updates: ProfileUpdates): Promise
   let updatedProfile: UserProfile;
   if (dataBackend === 'firebase' && auth?.currentUser && db) {
     const user = auth.currentUser;
-    if (user.uid !== current.id) throw sessionChangedError();
+    if (user.uid !== current.id || (options && options.expectedUserId !== user.uid)) throw sessionChangedError();
     assertCurrentSession(user, generation);
-    await setDoc(doc(db, 'profiles', user.uid), { ...safeUpdates, updated_at: updatedAt }, { merge: true });
+    const profileRef = doc(db, 'profiles', user.uid);
+    const fields = { ...safeUpdates, updated_at: updatedAt };
+    if (options?.agentId) {
+      if (current.role === 'USER' || options.agentId.includes('/')) throw new Error('ไม่มีสิทธิ์แก้ไขบัตรนายหน้า');
+      const agentRef = doc(db, 'agents', options.agentId);
+      await runTransaction(db, async transaction => {
+        const card = await transaction.get(agentRef);
+        assertCurrentSession(user, generation);
+        if (!card.exists() || card.data().user_id !== user.uid) {
+          throw new Error('บัตรนายหน้านี้ไม่ได้เชื่อมกับบัญชีของคุณแล้ว กรุณาโหลดหน้าใหม่');
+        }
+        // Only fields intentionally edited in this form are public. Preserve business overrides.
+        const contact: Record<string, string> = {};
+        for (const field of PROFILE_FIELDS) {
+          const value = safeUpdates[field];
+          if (value !== undefined) contact[field === 'full_name' ? 'name' : field === 'avatar_url' ? 'photo_url' : field] = value;
+        }
+        if (Object.keys(contact).length) transaction.update(agentRef, contact);
+        transaction.update(profileRef, fields);
+      });
+    } else {
+      await setDoc(profileRef, fields, { merge: true });
+    }
     assertCurrentSession(user, generation);
     const authUpdates: { displayName?: string; photoURL?: string | null } = {};
     if (safeUpdates.full_name?.trim()) authUpdates.displayName = safeUpdates.full_name.trim().slice(0, 100);
