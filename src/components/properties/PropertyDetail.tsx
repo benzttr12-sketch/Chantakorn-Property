@@ -307,7 +307,7 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
                 <h3 className="text-lg font-bold text-navy-950 mb-4 pb-2 border-b border-gray-100">
                   รายละเอียดทรัพย์
                 </h3>
-                <div className="prose prose-sm max-w-none text-gray-700 leading-relaxed space-y-3 whitespace-pre-line">
+                <div className="prose prose-sm max-w-none text-gray-700 leading-relaxed space-y-3 whitespace-pre-line [overflow-wrap:anywhere]">
                   {(property.description || '')
                     .replace(/📌 ข้อมูลรูปแปลงโฉนดที่ดิน \(DOL LandsMaps\):[\s\S]*/gi, '')
                     .replace(/🛡️? ?การันตีความถูกต้องโดย Chantakorn Property:[\s\S]*/gi, '')
@@ -333,7 +333,7 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
                   <p className="text-xs text-amber-900 font-bold">
                     📝 ประวัติการต่อรองราคา สภาพทรัพย์จริง และรายละเอียดเจ้าของทรัพย์ (ไม่แสดงต่อบุคคลทั่วไป):
                   </p>
-                  <div className="bg-white rounded-xl p-4 border border-amber-200 text-xs font-semibold text-navy-950 whitespace-pre-line leading-relaxed inset-shadow-sm">
+                  <div className="bg-white rounded-xl p-4 border border-amber-200 text-xs font-semibold text-navy-950 whitespace-pre-line [overflow-wrap:anywhere] leading-relaxed inset-shadow-sm">
                     {property.internal_notes ? property.internal_notes : '(ไม่มีข้อมูลบันทึกข้อความภายใน)'}
                   </div>
                 </div>

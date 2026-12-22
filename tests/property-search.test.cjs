@@ -56,3 +56,19 @@ test('malformed stored comparison lists cannot break the property pages', () => 
   raw = JSON.stringify(['x', 'x', 19, null, ' ', 'y', 'z', 'w', 'extra']);
   assert.deepEqual(Array.from(store.getCompareIds()), ['x', 'y', 'z', 'w']);
 });
+
+test('list and map URLs retain advanced filters, remove stale fields and preserve unrelated links', () => {
+  const initial = 'view=map&q=old&location=old&minPrice=200&feature=old&utm_source=line';
+  const filters = { ...filtersFromQuery(''), ...locationFilters('บ้านพรุ'), features: ['ที่จอดรถ', 'สวน'], hasVideo: true, sortBy: 'price_desc' };
+  const url = new URL(searchLink(filters, 'grid', initial), 'https://example.test');
+  assert.equal(url.searchParams.get('view'), 'grid');
+  assert.equal(url.searchParams.get('utm_source'), 'line');
+  for (const key of ['location', 'q', 'minPrice']) assert.equal(url.searchParams.has(key), false);
+  const restored = filtersFromQuery(url.search);
+  assert.deepEqual(Array.from(restored.features), filters.features);
+  assert.equal(restored.hasVideo, true);
+  assert.equal(restored.sortBy, filters.sortBy);
+  assert.equal(restored.subdistrict, 'บ้านพรุ');
+  assert.equal(searchLink(filtersFromQuery(''), 'split', url.search), '/properties?utm_source=line');
+  assert.equal(searchLink({}, 'split', 'view=map'), '/properties');
+});

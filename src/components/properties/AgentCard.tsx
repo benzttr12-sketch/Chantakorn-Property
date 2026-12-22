@@ -27,7 +27,7 @@ interface AgentCardProps {
 }
 
 export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCardProps) {
-  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const scheduleDialog = React.useRef<HTMLDialogElement>(null);
   const [viewDate, setViewDate] = useState('');
   const [viewTime, setViewTime] = useState('10:00');
   const [visitorName, setVisitorName] = useState('');
@@ -50,6 +50,13 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
   const fbTargetUrl = formatFacebookUrl(agent?.facebook);
   const [error, setError] = useState('');
 
+  React.useEffect(() => {
+    if (!submitted) return;
+    if (!scheduleDialog.current?.open) { setSubmitted(false); return; }
+    const timer = window.setTimeout(() => scheduleDialog.current?.close(), 2500);
+    return () => window.clearTimeout(timer);
+  }, [submitted]);
+
   const handleBookViewing = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!visitorName.trim() || !visitorPhone.trim()) {
@@ -60,21 +67,17 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
     setSubmitting(true);
     setError('');
     try {
-    await submitInquiry({
-      property_id: property.id,
-      property_title: property.title,
-      name: visitorName,
-      phone: visitorPhone,
-      message: `ขอนัดหมายเข้าชมทรัพย์ในวันที่ ${viewDate || 'เร็วที่สุด'} เวลา ${viewTime}`,
-      inquiry_type: 'viewing',
-      status: 'new'
-    });
+      await submitInquiry({
+        property_id: property.id,
+        property_title: property.title,
+        name: visitorName,
+        phone: visitorPhone,
+        message: `ขอนัดหมายเข้าชมทรัพย์ในวันที่ ${viewDate || 'เร็วที่สุด'} เวลา ${viewTime}`,
+        inquiry_type: 'viewing',
+        status: 'new'
+      });
 
-    setSubmitted(true);
-    setTimeout(() => {
-      setSubmitted(false);
-      setScheduleModalOpen(false);
-    }, 2500);
+      setSubmitted(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ส่งคำขอนัดหมายไม่สำเร็จ กรุณาติดต่อทางโทรศัพท์หรือ LINE');
     } finally {
@@ -266,7 +269,7 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
 
         {/* Primary CTA: นัดหมายเข้าชม */}
         <button
-          onClick={() => setScheduleModalOpen(true)}
+          onClick={() => scheduleDialog.current?.showModal()}
           className="w-full py-3 px-4 bg-linear-to-r/srgb from-gold-400 to-gold-500 hover:from-gold-300 hover:to-gold-400 text-navy-950 font-bold text-sm rounded-xl shadow-md hover:shadow-gold-500/20 flex items-center justify-center space-x-2 transition-all transform hover:-translate-y-0.5"
         >
           <Calendar className="w-4 h-4 text-navy-950" />
@@ -275,12 +278,16 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
       </div>
 
       {/* Appointment Scheduler Modal */}
-      {scheduleModalOpen && (
-        <div className="fixed inset-0 z-[80] overflow-y-auto bg-black/60 backdrop-blur-xs flex items-start justify-center p-4">
-          <div role="dialog" aria-modal="true" aria-label="นัดหมายเข้าชมทรัพย์" className="my-auto bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-surface-border relative animate-fadeIn">
+      <dialog
+        ref={scheduleDialog}
+        aria-label="นัดหมายเข้าชมทรัพย์"
+        onClose={() => { setSubmitted(false); setError(''); }}
+        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto overscroll-contain rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-xs"
+      >
+          <div className="relative p-6">
             <button
               type="button" aria-label="ปิดแบบฟอร์มนัดชม"
-              onClick={() => setScheduleModalOpen(false)}
+              onClick={() => scheduleDialog.current?.close()}
               className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 p-1 rounded-lg"
             >
               <X className="w-5 h-5" />
@@ -378,8 +385,7 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
               </form>
             )}
           </div>
-        </div>
-      )}
+      </dialog>
     </>
   );
 }

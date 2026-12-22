@@ -20,7 +20,7 @@ import { fetchPropertyPage } from '@/lib/store/properties-store';
 import { useCloudflarePropertyBackend } from '@/lib/backend';
 import { LayoutGrid, Columns2, MapPin as MapPinIcon } from 'lucide-react';
 
-import { filtersFromQuery, locationFilters, priceError, priceLabel } from '@/lib/property-search';
+import { filtersFromQuery, locationFilters, priceError, priceLabel, searchLink } from '@/lib/property-search';
 
 export type ViewMode = 'grid' | 'split' | 'map';
 
@@ -37,7 +37,7 @@ function PropertiesContent() {
   const searchParams = useSearchParams();
 
   const queryString = searchParams?.toString() || '';
-  const [filters, setFilters] = useState<PropertyFilters>(() => filtersFromQuery(queryString));
+  const [filters, updateFilters] = useState<PropertyFilters>(() => filtersFromQuery(queryString));
   const validation = priceError(filters);
   const [attempt, setAttempt] = useState(0);
 
@@ -47,13 +47,31 @@ function PropertiesContent() {
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
 
   // Desktop & Mobile View Modes: 'grid' (listings only), 'split' (list + map), 'map' (full map)
-  const initialView = searchParams?.get('view') === 'map' ? 'map' : 'split';
-  const [viewMode, setViewMode] = useState<ViewMode>(initialView);
+  const view = searchParams?.get('view');
+  const viewMode: ViewMode = view === 'map' || view === 'grid' ? view : 'split';
+  const localQuery = React.useRef(queryString);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   useEffect(() => {
-    setFilters(filtersFromQuery(queryString));
-    setViewMode(initialView);
-  }, [queryString, initialView]);
+    // Browser navigation can change the query without remounting the page.
+    if (queryString === localQuery.current) return;
+    localQuery.current = queryString;
+    updateFilters(filtersFromQuery(queryString));
+  }, [queryString]);
+
+  function replaceSearch(next: PropertyFilters, mode: ViewMode) {
+    const url = new URL(searchLink(next, mode, window.location.search), window.location.origin);
+    localQuery.current = url.searchParams.toString();
+    window.history.replaceState(null, '', url.pathname + url.search + window.location.hash);
+  }
+
+  function setFilters(next: PropertyFilters) {
+    updateFilters(next);
+    if (!priceError(next)) replaceSearch(next, viewMode);
+  }
+
+  function setViewMode(mode: ViewMode) {
+    replaceSearch(validation ? filtersFromQuery(queryString) : filters, mode);
+  }
 
   const filterKey = JSON.stringify(filters);
   const [navigation, setNavigation] = useState<{ key: string; cursors: (string | null)[]; index: number }>({ key: '', cursors: [null], index: 0 });
@@ -121,7 +139,7 @@ function PropertiesContent() {
   const handleResetFilters = () => setFilters(filtersFromQuery(''));
   const selectedLocation = filters.subdistrict || filters.district || '';
   const handleDistrictSelect = (location: string) => {
-    setFilters(prev => ({ ...prev, ...locationFilters(location) }));
+    setFilters({ ...filters, ...locationFilters(location) });
   };
   const hasFilters = filters.type !== 'all' || filters.status !== 'all' || selectedLocation ||
     priceLabel(filters) || filters.bedrooms !== 'any' || filters.bathrooms !== 'any' ||
@@ -425,7 +443,7 @@ function PropertiesContent() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setViewMode('split')}
+                  onClick={() => setViewMode('grid')}
                   className="px-3 py-1.5 bg-navy-950 text-gold-400 text-xs font-bold rounded-lg hover:bg-navy-900 transition-colors"
                 >
                   กลับสู่มุมมองรายการ
