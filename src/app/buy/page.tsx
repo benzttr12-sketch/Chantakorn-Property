@@ -39,8 +39,9 @@ export default function BuyPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-6">
         <div className="bg-white p-4 rounded-2xl border border-surface-border shadow-card flex flex-wrap items-center gap-3">
           <div className="flex-1 min-w-[160px]">
-            <label className="block text-[11px] font-bold text-gray-600 mb-1">ประเภททรัพย์</label>
+            <label htmlFor="buy-type" className="block text-[11px] font-bold text-gray-600 mb-1">ประเภททรัพย์</label>
             <select
+              id="buy-type"
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value as PropertyType | 'all')}
               className="w-full bg-gray-50 border border-gray-200 rounded-lg py-2 px-3 text-xs text-navy-950 font-medium cursor-pointer"
@@ -55,8 +56,9 @@ export default function BuyPage() {
           </div>
 
           <div className="flex-1 min-w-[160px]">
-            <label className="block text-[11px] font-bold text-gray-600 mb-1">ทำเลในสงขลา</label>
+            <label htmlFor="buy-district" className="block text-[11px] font-bold text-gray-600 mb-1">ทำเลในสงขลา</label>
             <select
+              id="buy-district"
               value={districtFilter}
               onChange={(e) => setDistrictFilter(e.target.value)}
               className="w-full bg-gray-50 border border-gray-200 rounded-lg py-2 px-3 text-xs text-navy-950 font-medium cursor-pointer"
@@ -69,8 +71,9 @@ export default function BuyPage() {
           </div>
 
           <div className="flex-1 min-w-[160px]">
-            <label className="block text-[11px] font-bold text-gray-600 mb-1">งบประมาณสูงสุด (บาท)</label>
+            <label htmlFor="buy-budget" className="block text-[11px] font-bold text-gray-600 mb-1">งบประมาณสูงสุด (บาท)</label>
             <input
+              id="buy-budget"
               type="number"
               placeholder="เช่น 5,000,000"
               min="0"

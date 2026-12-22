@@ -41,6 +41,7 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
   const [loading, setLoading] = useState(!initialProperty);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [bookingRequest, setBookingRequest] = useState(0);
   const [copiedCode, setCopiedCode] = useState(false);
   const [userProfile, setUserProfile] = useState<any>(null);
 
@@ -439,10 +440,10 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
           <div className="lg:col-span-4 space-y-6">
             <div className="sticky top-20 space-y-6">
               {/* Certified Agent Profile */}
-              <AgentCard agent={property.agent} property={property} />
+              <AgentCard key={property.id} agent={property.agent} property={property} />
 
               {/* Contact / Lead Inquiry Form */}
-              <PropertyInquiryForm property={property} />
+              <PropertyInquiryForm key={property.id} property={property} bookingRequest={bookingRequest} />
             </div>
           </div>
         </div>
@@ -495,7 +496,7 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
       {/* Sticky Bottom CTA Bar on Mobile */}
       <div className="property-contact-dock md:hidden fixed left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-surface-border p-3 shadow-lg flex items-center space-x-2">
         <a
-          href={`tel:${property.agent?.phone || '0816040097'}`}
+          href={`tel:${property.agent?.phone?.replace(/[^+0-9]/g, '') || '0816040097'}`}
           className="flex-1 py-2.5 bg-navy-950 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1"
         >
           <Phone className="w-3.5 h-3.5 text-gold-400" />
@@ -520,6 +521,7 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
 
         <a
           href="#inquiry"
+          onClick={() => setBookingRequest(n => n + 1)}
           className="flex-1 py-2.5 bg-linear-to-r/srgb from-gold-400 to-gold-500 text-navy-950 rounded-xl text-xs font-bold flex items-center justify-center space-x-1 shadow-xs"
         >
           <Calendar className="w-3.5 h-3.5" />

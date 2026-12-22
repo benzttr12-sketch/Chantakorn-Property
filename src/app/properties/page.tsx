@@ -61,7 +61,8 @@ function PropertiesContent() {
   function replaceSearch(next: PropertyFilters, mode: ViewMode) {
     const url = new URL(searchLink(next, mode, window.location.search), window.location.origin);
     localQuery.current = url.searchParams.toString();
-    window.history.replaceState(null, '', url.pathname + url.search + window.location.hash);
+    // Keep the active deployment's base path and optional trailing slash.
+    window.history.replaceState(null, '', window.location.pathname + url.search + window.location.hash);
   }
 
   function setFilters(next: PropertyFilters) {

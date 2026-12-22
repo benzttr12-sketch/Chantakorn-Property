@@ -39,8 +39,9 @@ export default function RentPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-6">
         <div className="bg-white p-4 rounded-2xl border border-surface-border shadow-card flex flex-wrap items-center gap-3">
           <div className="flex-1 min-w-[150px]">
-            <label className="block text-[11px] font-bold text-gray-600 mb-1">ประเภททรัพย์</label>
+            <label htmlFor="rent-type" className="block text-[11px] font-bold text-gray-600 mb-1">ประเภททรัพย์</label>
             <select
+              id="rent-type"
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value as PropertyType | 'all')}
               className="w-full bg-gray-50 border border-gray-200 rounded-lg py-2 px-3 text-xs text-navy-950 font-medium cursor-pointer"
@@ -53,8 +54,9 @@ export default function RentPage() {
           </div>
 
           <div className="flex-1 min-w-[150px]">
-            <label className="block text-[11px] font-bold text-gray-600 mb-1">ทำเลในสงขลา</label>
+            <label htmlFor="rent-district" className="block text-[11px] font-bold text-gray-600 mb-1">ทำเลในสงขลา</label>
             <select
+              id="rent-district"
               value={districtFilter}
               onChange={(e) => setDistrictFilter(e.target.value)}
               className="w-full bg-gray-50 border border-gray-200 rounded-lg py-2 px-3 text-xs text-navy-950 font-medium cursor-pointer"
@@ -67,8 +69,9 @@ export default function RentPage() {
           </div>
 
           <div className="flex-1 min-w-[150px]">
-            <label className="block text-[11px] font-bold text-gray-600 mb-1">ค่าเช่าสูงสุด (บาท/เดือน)</label>
+            <label htmlFor="rent-budget" className="block text-[11px] font-bold text-gray-600 mb-1">ค่าเช่าสูงสุด (บาท/เดือน)</label>
             <input
+              id="rent-budget"
               type="number"
               placeholder="เช่น 15,000"
               min="0"
@@ -81,8 +84,9 @@ export default function RentPage() {
           </div>
 
           <div className="flex-1 min-w-[120px]">
-            <label className="block text-[11px] font-bold text-gray-600 mb-1">ห้องนอน</label>
+            <label htmlFor="rent-bedrooms" className="block text-[11px] font-bold text-gray-600 mb-1">ห้องนอน</label>
             <select
+              id="rent-bedrooms"
               value={bedrooms}
               onChange={(e) => setBedrooms(e.target.value)}
               className="w-full bg-gray-50 border border-gray-200 rounded-lg py-2 px-3 text-xs text-navy-950 font-medium cursor-pointer"

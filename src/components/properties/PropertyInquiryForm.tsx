@@ -8,9 +8,10 @@ import { formatPropertyCode } from '@/lib/utils';
 
 interface PropertyInquiryFormProps {
   property: Property;
+  bookingRequest?: number;
 }
 
-export default function PropertyInquiryForm({ property }: PropertyInquiryFormProps) {
+export default function PropertyInquiryForm({ property, bookingRequest }: PropertyInquiryFormProps) {
   const [formMode, setFormMode] = useState<'inquiry' | 'booking'>('booking');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -30,6 +31,17 @@ export default function PropertyInquiryForm({ property }: PropertyInquiryFormPro
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+
+  // The mobile นัดชม link should also switch back from the question tab.
+  const lastBookingRequest = React.useRef(bookingRequest);
+  React.useEffect(() => {
+    if (lastBookingRequest.current === bookingRequest) return;
+    lastBookingRequest.current = bookingRequest;
+    if (submitting) return;
+    setFormMode('booking');
+    setSuccess(false);
+    setError('');
+  }, [bookingRequest, submitting]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -148,11 +160,12 @@ export default function PropertyInquiryForm({ property }: PropertyInquiryFormPro
           {formMode === 'booking' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-gold-50/50 p-3 rounded-2xl border border-gold-200/60">
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1 flex items-center">
+                <label htmlFor="inquiry-date" className="block text-[11px] font-bold text-slate-700 mb-1 flex items-center">
                   <Calendar className="w-3 h-3 mr-1 text-gold-600" />
                   วันที่นัดชม *
                 </label>
                 <input
+                  id="inquiry-date"
                   type="date"
                   required
                   value={selectedDate}
@@ -162,11 +175,12 @@ export default function PropertyInquiryForm({ property }: PropertyInquiryFormPro
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1 flex items-center">
+                <label htmlFor="inquiry-time" className="block text-[11px] font-bold text-slate-700 mb-1 flex items-center">
                   <Clock className="w-3 h-3 mr-1 text-gold-600" />
                   ช่วงเวลา *
                 </label>
                 <select
+                  id="inquiry-time"
                   value={timeSlot}
                   onChange={(e) => setTimeSlot(e.target.value)}
                   className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs text-navy-950 font-medium focus:ring-2 focus:ring-gold-400 outline-hidden"
@@ -180,11 +194,12 @@ export default function PropertyInquiryForm({ property }: PropertyInquiryFormPro
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1 flex items-center">
+            <label htmlFor="inquiry-name" className="block text-xs font-semibold text-gray-700 mb-1 flex items-center">
               <User className="w-3.5 h-3.5 mr-1 text-gold-600" />
               ชื่อผู้ติดต่อ *
             </label>
             <input
+              id="inquiry-name"
               type="text"
               required
               placeholder="ชื่อ-นามสกุลของคุณ"
@@ -195,11 +210,12 @@ export default function PropertyInquiryForm({ property }: PropertyInquiryFormPro
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1 flex items-center">
+            <label htmlFor="inquiry-phone" className="block text-xs font-semibold text-gray-700 mb-1 flex items-center">
               <Phone className="w-3.5 h-3.5 mr-1 text-gold-600" />
               เบอร์โทรศัพท์ *
             </label>
             <input
+              id="inquiry-phone"
               type="tel"
               required
               placeholder="081-xxx-xxxx"
@@ -210,11 +226,12 @@ export default function PropertyInquiryForm({ property }: PropertyInquiryFormPro
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1 flex items-center">
+            <label htmlFor="inquiry-line" className="block text-xs font-semibold text-gray-700 mb-1 flex items-center">
               <MessageCircle className="w-3.5 h-3.5 mr-1 text-gold-600" />
               LINE ID (ถ้ามี)
             </label>
             <input
+              id="inquiry-line"
               type="text"
               placeholder="ไอดีไลน์ของคุณ"
               value={lineId}
@@ -224,11 +241,12 @@ export default function PropertyInquiryForm({ property }: PropertyInquiryFormPro
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1 flex items-center">
+            <label htmlFor="inquiry-message" className="block text-xs font-semibold text-gray-700 mb-1 flex items-center">
               <FileText className="w-3.5 h-3.5 mr-1 text-gold-600" />
               หมายเหตุเพิ่มเติม
             </label>
             <textarea
+              id="inquiry-message"
               rows={2}
               value={message}
               onChange={(e) => setMessage(e.target.value)}

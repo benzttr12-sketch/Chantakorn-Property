@@ -319,10 +319,11 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  <label htmlFor="viewing-name" className="block text-xs font-semibold text-gray-700 mb-1">
                     ชื่อ-นามสกุล *
                   </label>
                   <input
+                    id="viewing-name"
                     type="text"
                     required
                     placeholder="เช่น คุณสมชาย ใจดี"
@@ -333,10 +334,11 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  <label htmlFor="viewing-phone" className="block text-xs font-semibold text-gray-700 mb-1">
                     เบอร์โทรศัพท์ติดต่อ *
                   </label>
                   <input
+                    id="viewing-phone"
                     type="tel"
                     required
                     placeholder="เช่น 081-xxx-xxxx"
@@ -348,10 +350,11 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    <label htmlFor="viewing-date" className="block text-xs font-semibold text-gray-700 mb-1">
                       วันที่สะดวก
                     </label>
                     <input
+                      id="viewing-date"
                       type="date"
                       value={viewDate}
                       onChange={(e) => setViewDate(e.target.value)}
@@ -359,10 +362,11 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    <label htmlFor="viewing-time" className="block text-xs font-semibold text-gray-700 mb-1">
                       ช่วงเวลา
                     </label>
                     <select
+                      id="viewing-time"
                       value={viewTime}
                       onChange={(e) => setViewTime(e.target.value)}
                       className="w-full bg-gray-50 border border-gray-200 rounded-lg p-2.5 text-xs text-gray-800 focus:ring-2 focus:ring-gold-500 outline-hidden"
