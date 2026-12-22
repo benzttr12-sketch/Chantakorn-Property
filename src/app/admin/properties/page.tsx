@@ -243,6 +243,12 @@ function PropertiesContent() {
   } | null>(null);
   const [highlightedRowId, setHighlightedRowId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!inlineSuccessToast) return;
+    const timer = setTimeout(() => setInlineSuccessToast(null), 3000);
+    return () => clearTimeout(timer);
+  }, [inlineSuccessToast]);
+
   const writePending = busy || inlineUpdatingId !== null;
   const handleStartEditPrice = (prop: Property) => {
     setEditingPriceId(prop.id);
@@ -277,7 +283,6 @@ function PropertiesContent() {
       setHighlightedRowId(propId);
       setTimeout(() => setHighlightedRowId(null), 3500);
       setInlineSuccessToast({ id: propId, message: 'บันทึกราคาใหม่สำเร็จ' });
-      setTimeout(() => setInlineSuccessToast(null), 3000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ไม่สามารถบันทึกราคาได้');
     } finally {
@@ -302,7 +307,6 @@ function PropertiesContent() {
         id: propId,
         message: `เปลี่ยนสถานะเป็น "${newStatus === 'rent' ? 'เช่า' : 'ขาย'}" เรียบร้อยแล้ว`,
       });
-      setTimeout(() => setInlineSuccessToast(null), 3000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ไม่สามารถเปลี่ยนสถานะได้');
     } finally {
@@ -329,7 +333,7 @@ function PropertiesContent() {
         for (const row of page.data) rows.set(row.id, row);
         next = page.nextCursor;
         if (next && (visited.has(next) || !page.data.length)) throw new Error('ข้อมูลหน้าถัดไปไม่ถูกต้อง กรุณาโหลดใหม่');
-        if (!next || append || rows.size >= keepRows || visited.size >= Math.ceil(keepRows / 50)) {
+        if (!next || append || rows.size >= keepRows || visited.size + 1 >= Math.ceil(keepRows / 50)) {
           const incoming = Array.from(rows.values());
           setProperties(previous => append
             ? [...previous, ...incoming.filter(row => !previous.some(item => item.id === row.id))]
@@ -366,7 +370,8 @@ function PropertiesContent() {
     : 'local';
 
   useEffect(() => {
-    const revision = ++requestRevision.current;
+    const requests = requestRevision;
+    const revision = ++requests.current;
     setLoading(true);
     setLoadingMore(false);
     setLoadError('');
@@ -378,7 +383,7 @@ function PropertiesContent() {
     const timer = setTimeout(() => {
       if (revision === requestRevision.current) void loadPage();
     }, useCloudflarePropertyBackend && searchQuery.trim() ? 300 : 0);
-    return () => { clearTimeout(timer); requestRevision.current++; };
+    return () => { clearTimeout(timer); requests.current++; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- non-Cloudflare filters are applied locally
   }, [filterKey]);
 

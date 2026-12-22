@@ -33,8 +33,9 @@ export function useStaffRows<T>(fetchRows: () => Promise<T[]>) {
     }
   }, [fetchRows]);
   useEffect(() => {
+    const requests = revision;
     void reload();
-    return () => { revision.current++; };
+    return () => { requests.current++; };
   }, [reload]);
   return { rows, setRows, loading, error, updatedAt, reload, unavailable: !updatedAt && !loading };
 }
