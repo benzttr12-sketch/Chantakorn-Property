@@ -25,6 +25,9 @@ import {
   Video
 } from 'lucide-react';
 import { Property, PropertyType, PropertyStatus, FacingDirection } from '@/lib/types';
+import Link from 'next/link';
+import { adminSlug, parseAdminPrice, savedDraftId } from '@/lib/admin-operations';
+import { useCloudflarePropertyBackend } from '@/lib/cloudflare-properties';
 import { createProperty } from '@/lib/store/properties-store';
 import { parseRawPropertyText, generateProfessionalDescription } from '@/lib/property-text-parser';
 import { DISTRICTS_LIST, getSongkhlaSubdistricts, getSongkhlaCoordinates } from '@/data/locations';
@@ -44,6 +47,8 @@ interface QuickPropertyModalProps {
 
 export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: QuickPropertyModalProps) {
   const [rawText, setRawText] = useState('');
+  const [resumeDraft, setResumeDraft] = useState<string | null>(null);
+  const saving = React.useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [step, setStep] = useState<'input' | 'review'>('input');
@@ -167,21 +172,28 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
   };
 
   const handleSave = async () => {
-    if (!title.trim()) {
-      setError('กรุณาระบุชื่อประกาศทรัพย์');
+    if (saving.current || submitting || resumeDraft || quickAiGenerating) return;
+    if (title.trim().length < 5 || title.trim().length > 180) {
+      setError('กรุณาระบุชื่อประกาศทรัพย์ 5–180 ตัวอักษร');
       return;
     }
-    if (!price || Number(price) <= 0) {
+    const amount = parseAdminPrice(price);
+    if (amount === null || amount <= 0 || amount > 1e13) {
       setError('กรุณาระบุราคาที่ถูกต้อง');
       return;
     }
 
+    if (useCloudflarePropertyBackend && videoUrl.trim() && !videoUrl.trim().startsWith('https://')) {
+      setError('กรุณาใช้ลิงก์วิดีโอที่ขึ้นต้นด้วย https://');
+      return;
+    }
+    saving.current = true;
     setSubmitting(true);
     setError('');
 
     try {
       const coords = getSongkhlaCoordinates(district, subdistrict);
-      const generatedSlug = `${slugify(title) || 'prop'}-${Date.now().toString().slice(-6)}`;
+      const generatedSlug = adminSlug(slugify(title), crypto.randomUUID().slice(0, 8));
       
       const fengShui = facingDirection ? calculateFengShui(facingDirection, {
         lat: coords.lat,
@@ -190,10 +202,11 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
       }) : undefined;
 
       const fullDescription = generateProfessionalDescription({
+        // Keep the reviewed amount consistent with the saved listing.
         title,
         propertyType,
         status,
-        price: Number(price),
+        price: amount,
         district,
         subdistrict,
         bedrooms: Number(bedrooms),
@@ -215,7 +228,7 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
         description: description.trim() || fullDescription,
         property_type: propertyType,
         status,
-        price: Number(price),
+        price: amount,
         province: 'สงขลา',
         district,
         subdistrict,
@@ -255,8 +268,10 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
       onSuccess(savedProperty);
       onClose();
     } catch (err) {
+      setResumeDraft(savedDraftId(err));
       setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการลงประกาศ');
     } finally {
+      saving.current = false;
       setSubmitting(false);
     }
   };
@@ -297,6 +312,7 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
 
         {/* Content Body */}
         <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-4">
+          {resumeDraft && <Link className="block rounded-xl bg-amber-50 p-3 text-sm font-bold underline" href={'/admin/properties/new?id=' + encodeURIComponent(resumeDraft)}>เปิดฉบับร่างที่สร้างไว้เพื่อบันทึกต่อ</Link>}
           {error && (
             <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl font-medium animate-in fade-in">
               {error}
@@ -707,7 +723,7 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
               </button>
               <button
                 type="button"
-                disabled={submitting}
+                disabled={submitting || quickAiGenerating || !!resumeDraft}
                 onClick={handleSave}
                 className="px-6 py-2.5 bg-gold-500 hover:bg-gold-400 text-navy-950 font-black text-xs rounded-xl shadow-md flex items-center space-x-1.5 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
               >

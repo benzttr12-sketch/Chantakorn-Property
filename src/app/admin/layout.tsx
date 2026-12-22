@@ -36,6 +36,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const restrictedPage = adminOnlyPage && currentUser?.role !== 'ADMIN';
 
   useEffect(() => {
+    if (sessionState !== 'checking') return;
+    const timer = window.setTimeout(() => {
+      setSessionState(previous => previous === 'checking' ? 'error' : previous);
+    }, 20000);
+    return () => window.clearTimeout(timer);
+  }, [sessionState, sessionAttempt]);
+
+  useEffect(() => {
     let active = true;
     let revision = 0;
     let profileRequests = 0;
@@ -105,13 +113,24 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     let active = true;
-    if (sessionState === 'ready' && isStaff) {
-      fetchInquiries().then((items) => {
-        if (active) setPendingInquiriesCount(items.filter((item) => item.status === 'new').length);
-      }).catch(() => { if (active) setPendingInquiriesCount(0); });
+    let request = 0;
+    if (sessionState !== 'ready' || !isStaff) {
+      setPendingInquiriesCount(0);
+      return;
     }
-    return () => { active = false; };
-  }, [isStaff, pathname, sessionState]);
+    const refreshCount = () => {
+      const current = ++request;
+      fetchInquiries().then(items => {
+        if (active && current === request) setPendingInquiriesCount(items.filter(item => item.status === 'new').length);
+      }).catch(() => { /* Keep the last count during a temporary outage. */ });
+    };
+    refreshCount();
+    window.addEventListener('staff-inquiries-updated', refreshCount);
+    return () => {
+      active = false;
+      window.removeEventListener('staff-inquiries-updated', refreshCount);
+    };
+  }, [isStaff, currentUser?.id, pathname, sessionState]);
 
   useEffect(() => { setMobileSidebarOpen(false); }, [pathname]);
   useEffect(() => {
@@ -185,7 +204,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <p className="mt-3 text-sm leading-relaxed text-slate-500" role={failed ? 'alert' : 'status'}>
             {denied ? 'ระบบนี้สำหรับผู้ดูแลระบบและนายหน้า กรุณาใช้บัญชีเจ้าหน้าที่หรือติดต่อผู้ดูแลระบบ' : failed ? 'กรุณาตรวจการเชื่อมต่ออินเทอร์เน็ต แล้วลองใหม่อีกครั้ง' : 'กรุณารอสักครู่ ระบบกำลังตรวจสอบสิทธิ์ของคุณ'}
           </p>
-          {failed && <button onClick={() => setSessionAttempt((value) => value + 1)} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-navy-950 px-5 text-sm font-bold text-white"><RefreshCw className="h-4 w-4" />ลองใหม่</button>}
+          {failed && <button onClick={() => { setSessionState('checking'); setSessionAttempt(value => value + 1); }} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-navy-950 px-5 text-sm font-bold text-white"><RefreshCw className="h-4 w-4" />ลองใหม่</button>}
           {denied && <div className="mt-6 flex flex-col gap-3"><Link href={`/login?reason=admin_required&redirect=${encodeURIComponent(pathname)}`} className="flex min-h-11 items-center justify-center rounded-xl bg-navy-950 px-4 text-sm font-bold text-white">เลือกบัญชีเจ้าหน้าที่</Link><Link href="/" className="py-2 text-sm text-slate-600">กลับหน้าเว็บไซต์</Link></div>}
           {logoutError && <p role="alert" className="mt-3 text-sm text-red-700">{logoutError}</p>}
         </div>

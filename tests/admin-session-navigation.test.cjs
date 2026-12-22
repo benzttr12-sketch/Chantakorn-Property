@@ -51,6 +51,8 @@ function layout({ role = 'ADMIN', failLogout = false } = {}) {
   vm.runInNewContext(source, {
     module, exports: module.exports,
     window: {
+      setTimeout: callback => { listeners.set('timeout', callback); return 1; },
+      clearTimeout: () => listeners.delete('timeout'),
       location: { pathname: '/admin/properties', search: '?filter=draft' },
       addEventListener: (name, callback) => listeners.set(name, callback),
       removeEventListener: name => listeners.delete(name),
@@ -60,7 +62,7 @@ function layout({ role = 'ADMIN', failLogout = false } = {}) {
   return {
     render: () => { cursor = 0; return module.exports.default({ children: 'Protected content' }); },
     mount: () => { for (const effect of effects.splice(0)) effect(); },
-    auth: user => authListener(user), destinations,
+    auth: user => authListener(user), destinations, expire: () => listeners.get('timeout')(),
   };
 }
 
@@ -145,4 +147,15 @@ test('both auth proxy routes target only the configured Firebase project and pre
     assert.equal(destination.search, '');
     assert.equal(destination.username, '');
   }
+});
+
+test('when session restoration stalls staff can retry without ever seeing protected content', () => {
+  const page = layout();
+  page.render(); page.mount(); page.expire();
+  const tree = page.render();
+  assert.match(text(tree), /เชื่อมต่อบัญชีไม่ได้/);
+  assert.doesNotMatch(text(tree), /Protected content/);
+  const retry = nodes(tree).find(node => node.type === 'button' && /ลองใหม่/.test(text(node)));
+  retry.props.onClick();
+  assert.match(text(page.render()), /กำลังตรวจสอบบัญชี/);
 });

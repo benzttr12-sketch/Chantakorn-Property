@@ -51,6 +51,8 @@ import { listingImages } from '@/lib/inquiry-media';
 import { getAgents } from '@/lib/store/agents-store';
 import { fetchStaffApi } from '@/lib/staff-api';
 import { loadStaffPropertyPhotos } from '@/lib/property-media';
+import { adminSlug, savedDraftId } from '@/lib/admin-operations';
+import { staffRead } from '@/lib/admin-read';
 import { cloudflareCatalogAgents, useCloudflarePropertyBackend } from '@/lib/cloudflare-properties';
 import StaffPropertyImage from '@/components/admin/StaffPropertyImage';
 import { propertyHref } from '@/components/properties/property-link';
@@ -97,6 +99,14 @@ function PropertyEditor() {
   const [loading, setLoading] = useState(Boolean(editId || inquiryId));
   const [needsType, setNeedsType] = useState(false);
   const [error, setError] = useState('');
+  const [resumeDraft, setResumeDraft] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [staffAttempt, setStaffAttempt] = useState(0);
+  const [publishedOnServer, setPublishedOnServer] = useState(false);
+  const imageLock = useRef(false);
+  const saving = useRef(false);
+  const errorBox = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (error) errorBox.current?.focus(); }, [error]);
   const [editorLoaded, setEditorLoaded] = useState(!editId && !inquiryId);
   const [editorRevision, setEditorRevision] = useState<string | undefined>();
   const [editorPropertyId, setEditorPropertyId] = useState<string | null>(null);
@@ -225,6 +235,14 @@ function PropertyEditor() {
   const [submitting, setSubmitting] = useState(false);
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [uploadingImages, setUploadingImages] = useState(false);
+  const mediaLocked = useCloudflarePropertyBackend && publishedOnServer;
+  const disablePhotos = mediaLocked || uploadingImages || submitting;
+  const disableSave = submitting || uploadingImages || uploadingVideo || !!resumeDraft;
+  const validSlug = useCloudflarePropertyBackend
+    ? /^[\p{L}\p{N}_-]{1,120}$/u.test(slug.trim()) : !!slug.trim() && !/[/?#\\]/.test(slug);
+  const slugWarning = useCloudflarePropertyBackend
+    ? 'ใช้ชื่อสำรองไม่เกิน 120 ตัวอักษร ใช้ตัวอักษร ตัวเลข - หรือ _ หรือกดสร้างชื่อใหม่'
+    : 'กรุณาระบุชื่อสำรองของลิงก์ที่ถูกต้อง';
   const [isDragOver, setIsDragOver] = useState(false);
 
   // AI Smart Description Generator State
@@ -477,7 +495,7 @@ function PropertyEditor() {
         }
 
         if (useCloudflarePropertyBackend) {
-          const agents = await cloudflareCatalogAgents(controller.signal);
+          const agents = await staffRead(cloudflareCatalogAgents(controller.signal));
           if (!active) return;
           // Catalog agent IDs are the foreign keys accepted by D1. Do not infer
           // them from a Firebase UID, email, name, or a browser-only profile.
@@ -500,7 +518,7 @@ function PropertyEditor() {
           return;
         }
 
-        const users = await fetchUsers();
+        const users = await staffRead(fetchUsers());
         if (!active) return;
         const customAgents = getAgents();
 
@@ -575,7 +593,7 @@ function PropertyEditor() {
     }
     void loadStaff();
     return () => { active = false; controller.abort(); };
-  }, [editId]);
+  }, [editId, staffAttempt]);
 
   // Handle manual selection of agent from dropdown
   const handleSelectAgent = (agentId: string) => {
@@ -594,14 +612,15 @@ function PropertyEditor() {
   useEffect(() => {
     if (!inquiryId) return;
     let active = true;
-    fetchInquiryById(inquiryId).then(async inquiry => {
+    setLoading(true);
+    staffRead(fetchInquiryById(inquiryId)).then(async inquiry => {
       if (!active) return;
       const draft = inquiry && consignmentDraft(inquiry);
       if (!inquiry || !draft) throw new Error('ไม่พบคำขอฝากขายนี้');
-      const photos = await listingImages(inquiryId, inquiry.consignment_details?.photos || [], photoSelection);
+      const photos = await staffRead(listingImages(inquiryId, inquiry.consignment_details?.photos || [], photoSelection));
       if (!active) return;
       setTitle(draft.title);
-      setSlug(`${slugify(draft.title)}-${Date.now()}`);
+      setSlug(adminSlug(slugify(draft.title), String(Date.now())));
       setDescription(draft.description);
       if (draft.propertyType) setPropertyType(draft.propertyType);
       setNeedsType(!draft.propertyType);
@@ -621,14 +640,14 @@ function PropertyEditor() {
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [inquiryId, photoSelection]);
+  }, [inquiryId, photoSelection, loadAttempt]);
 
   // 2. Load Property Data if in Edit Mode
   useEffect(() => {
     if (!editId) return;
     let active = true;
     setLoading(true);
-    fetchAdminPropertyById(editId).then(async property => {
+    staffRead(fetchAdminPropertyById(editId)).then(async property => {
       if (!active) return;
       if (!property) throw new Error('ไม่พบรายการที่ต้องการแก้ไข');
       const photos = useCloudflarePropertyBackend ? property : await loadStaffPropertyPhotos(property);
@@ -656,7 +675,7 @@ function PropertyEditor() {
       setDescription(property.description || '');
       setInternalNotes(property.internal_notes || '');
       setCoverImage(photos.cover_image || photos.images[0] || '');
-      setImages(photos.images);
+      setImages(Array.from(new Set([...photos.images, photos.cover_image].filter(Boolean))));
       setVideoUrl(property.video_url || '');
       setSelectedFeatures(property.features || []);
       setFeatured(property.featured || false);
@@ -671,6 +690,7 @@ function PropertyEditor() {
       setAgentFacebook(property.agent?.facebook || '');
       setAgentPhoto(property.agent?.photo_url || '');
       setPublished(property.published);
+      setPublishedOnServer(property.published);
       setEditorLoaded(true);
     }).catch(err => { 
       if (active) setError(err instanceof Error ? err.message : 'โหลดข้อมูลไม่สำเร็จ'); 
@@ -678,7 +698,7 @@ function PropertyEditor() {
       if (active) setLoading(false); 
     });
     return () => { active = false; };
-  }, [editId]);
+  }, [editId, loadAttempt]);
 
   // Handle District Change & Auto-fill Center Coordinates & Default Subdistrict
   const handleDistrictChange = (newDistrict: string) => {
@@ -713,7 +733,7 @@ function PropertyEditor() {
     setTitle(val);
     if (!slugEdited) {
       const generated = slugify(val);
-      setSlug(generated ? `${generated}-${Math.floor(1000 + Math.random() * 9000)}` : `property-${Date.now()}`);
+      setSlug(adminSlug(generated, String(Math.floor(1000 + Math.random() * 9000))));
     }
   };
 
@@ -750,6 +770,7 @@ function PropertyEditor() {
 
   // Image Processing with Auto-Compression (up to 100MB per file)
   const processFiles = async (files: File[]) => {
+    if (disablePhotos || imageLock.current || saving.current) return;
     const validFiles = files.filter(f => f.type.startsWith('image/'));
     if (!validFiles.length) {
       setError('กรุณาเลือกไฟล์รูปภาพที่ถูกต้อง (JPG, PNG, WebP, HEIC/HEIF)');
@@ -765,6 +786,7 @@ function PropertyEditor() {
       return;
     }
 
+    imageLock.current = true;
     setUploadingImages(true);
     setError('');
     setCompressionProgress({
@@ -788,16 +810,12 @@ function PropertyEditor() {
       });
 
       const newPhotos = results.map(r => r.dataUrl);
-      setImages(prev => {
-        const updated = [...prev, ...newPhotos];
-        if (!coverImage && updated.length > 0) {
-          setCoverImage(updated[0]);
-        }
-        return updated;
-      });
+      setImages(prev => [...prev, ...newPhotos]);
+      setCoverImage(previous => previous || images[0] || newPhotos[0] || '');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการประมวลผลและบีบอัดรูปภาพ');
     } finally {
+      imageLock.current = false;
       setUploadingImages(false);
       setTimeout(() => setCompressionProgress(null), 4000);
     }
@@ -853,6 +871,7 @@ function PropertyEditor() {
   };
 
   const handleAddImageUrl = async () => {
+    if (disablePhotos || imageLock.current || saving.current) return;
     const url = imageUrlInput.trim();
     if (!/^https:\/\//i.test(url)) {
       setError('กรุณาระบุ URL รูปภาพที่ขึ้นต้นด้วย https://');
@@ -860,6 +879,7 @@ function PropertyEditor() {
     }
     if (images.length >= 60) { setError('แนบรูปได้ไม่เกิน 60 รูป'); return; }
     setError('');
+    imageLock.current = true;
     setUploadingImages(true);
     try {
       // พยายามดาวน์โหลด → บีบอัด + ใส่ลายน้ำเหมือนรูปที่อัปโหลด
@@ -867,15 +887,13 @@ function PropertyEditor() {
         enableWatermark: watermarkEnabled,
         position: watermarkPosition,
       });
-      setImages(prev => {
-        const updated = [...prev, result.dataUrl];
-        if (!coverImage && updated.length > 0) setCoverImage(updated[0]);
-        return updated;
-      });
+      setImages(prev => [...prev, result.dataUrl]);
+      setCoverImage(previous => previous || images[0] || result.dataUrl);
       setImageUrlInput('');
     } catch (error) {
       setError(error instanceof Error ? error.message : 'โหลดรูปไม่สำเร็จ กรุณาดาวน์โหลดแล้วอัปโหลดจากเครื่อง');
     } finally {
+      imageLock.current = false;
       setUploadingImages(false);
     }
   };
@@ -890,9 +908,29 @@ function PropertyEditor() {
   const currentAssignedStaff = eligibleStaff.find(s => s.id === selectedAgentId) ||
     (useCloudflarePropertyBackend ? undefined : eligibleStaff[0]);
 
+  const moveToDraft = async () => {
+    if (!editId || !mediaLocked || disableSave || saving.current) return;
+    if (!window.confirm('ย้ายประกาศนี้เป็นฉบับร่างตอนนี้เพื่อแก้รูป? ลูกค้าจะไม่เห็นประกาศจนกว่าคุณจะเผยแพร่อีกครั้ง การแก้ไขอื่นในฟอร์มจะยังไม่ถูกบันทึก')) return;
+    saving.current = true;
+    setSubmitting(true);
+    setError('');
+    try {
+      const draft = await updateProperty(editId, { published: false }, editorRevision);
+      if (!draft || draft.published !== false) throw new Error('ยังไม่สามารถเปลี่ยนเป็นฉบับร่างได้');
+      setEditorRevision(draft.updated_at);
+      setPublishedOnServer(false);
+      setPublished(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'ย้ายเป็นฉบับร่างไม่สำเร็จ');
+    } finally {
+      saving.current = false;
+      setSubmitting(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting || loading || createdSuccessData) return;
+    if (disableSave || saving.current || imageLock.current || loading || createdSuccessData || !editorLoaded) return;
 
     // Check required validation items
     if (!title.trim() || title.trim().length < 5) {
@@ -905,10 +943,20 @@ function PropertyEditor() {
       handleScrollToSection('section-1-basic');
       return; 
     }
-    if (!slug.trim() || /[/?#\\]/.test(slug)) { 
-      setError('ชื่อสำรองของลิงก์ต้องไม่ว่างและไม่มีอักขระพิเศษ / ? # \\');
+    if (!validSlug) {
+      setError(slugWarning);
       handleScrollToSection('section-1-basic');
       return; 
+    }
+    if (useCloudflarePropertyBackend && title.trim().length > 180) {
+      setError('ชื่อประกาศยาวเกิน 180 ตัวอักษร');
+      handleScrollToSection('section-1-basic');
+      return;
+    }
+    if (useCloudflarePropertyBackend && videoUrl.trim() && !videoUrl.trim().startsWith('https://')) {
+      setError('กรุณาใช้ลิงก์วิดีโอที่ขึ้นต้นด้วย https://');
+      handleScrollToSection('section-5-video');
+      return;
     }
     if (needsType) {
       setError('กรุณาเลือกประเภททรัพย์');
@@ -945,6 +993,7 @@ function PropertyEditor() {
 
     setError('');
 
+    saving.current = true;
     setSubmitting(true);
     try {
       // Build resolved Agent details based on strictly Admin / Agent profile
@@ -999,7 +1048,8 @@ function PropertyEditor() {
       };
 
       if (editId) {
-        await updateProperty(editId, propertyData, editorRevision);
+        const saved = await updateProperty(editId, propertyData, editorRevision);
+        if (!saved) throw new Error('ไม่พบทรัพย์ที่ต้องการแก้ไข กรุณาตรวจสอบรายการก่อนบันทึกอีกครั้ง');
         router.push('/admin/properties');
       } else {
         const created = await createProperty(propertyData);
@@ -1012,8 +1062,10 @@ function PropertyEditor() {
         });
       }
     } catch (err) {
+      setResumeDraft(savedDraftId(err));
       setError(err instanceof Error ? err.message : 'บันทึกข้อมูลไม่สำเร็จ กรุณาลองอีกครั้ง');
     } finally {
+      saving.current = false;
       setSubmitting(false);
     }
   };
@@ -1031,6 +1083,7 @@ function PropertyEditor() {
     return (
       <div className="p-8 bg-red-50 text-red-700 rounded-2xl border border-red-200 text-center space-y-3">
         <p className="font-bold">{error || 'ไม่สามารถเปิดรายการนี้ได้'}</p>
+        <button type="button" className="mx-3 min-h-10 rounded-lg bg-white px-4 text-sm font-bold" onClick={() => { setError(''); setLoadAttempt(n => n + 1); }}>ลองโหลดอีกครั้ง</button>
         <Link href={inquiryId ? '/admin/inquiries' : '/admin/properties'} className="text-xs font-bold underline">
           {inquiryId ? 'กลับไปเลือกคำขอฝากขาย' : 'กลับหน้ารายการทรัพย์'}
         </Link>
@@ -1046,12 +1099,12 @@ function PropertyEditor() {
       targetElementId: 'section-1-basic',
       label: 'หัวข้อประกาศ (Title)',
       isRequired: true,
-      isValid: title.trim().length >= 10,
+      isValid: title.trim().length >= 5 && (!useCloudflarePropertyBackend || title.trim().length <= 180),
       isWarning: title.trim().length > 0 && title.trim().length < 10,
       message: !title.trim() 
         ? 'ยังไม่ได้ระบุชื่อประกาศ' 
         : title.trim().length < 10 
-        ? `ชื่อประกาศสั้นเกินไป (${title.trim().length}/10 ตัวอักษร)` 
+        ? `แนะนำให้ใช้ชื่ออย่างน้อย 10 ตัวอักษร (ตอนนี้ ${title.trim().length} ตัวอักษร)` 
         : 'ชื่อประกาศสมบูรณ์และชัดเจน',
       currentValuePreview: title.trim() || undefined,
     },
@@ -1061,12 +1114,8 @@ function PropertyEditor() {
       targetElementId: 'section-1-basic',
       label: 'ชื่อสำรองของลิงก์ (Slug)',
       isRequired: true,
-      isValid: Boolean(slug.trim() && !/[/?#\\]/.test(slug)),
-      message: !slug.trim() 
-        ? 'ยังไม่ได้ระบุชื่อสำรองของลิงก์'
-        : /[/?#\\]/.test(slug) 
-        ? 'ห้ามมีอักขระพิเศษ / ? # \\' 
-        : 'ชื่อสำรองของลิงก์ถูกต้อง',
+      isValid: validSlug,
+      message: validSlug ? 'ชื่อสำรองของลิงก์ถูกต้อง' : slugWarning,
       currentValuePreview: slug.trim() ? `/${slug.trim()}` : undefined,
     },
     {
@@ -1098,7 +1147,7 @@ function PropertyEditor() {
       fieldKey: 'coordinates',
       targetElementId: 'section-2-map-tools',
       label: 'พิกัดแผนที่ (Latitude & Longitude)',
-      isRequired: false,
+      isRequired: true,
       isValid: hasCoordinates,
       message: !hasCoordinates
         ? 'พิกัดยังไม่ถูกต้อง' 
@@ -1208,8 +1257,13 @@ function PropertyEditor() {
 
   return (
     <div className="space-y-6 pb-24">
+      {resumeDraft && (
+        <Link className="block rounded-2xl bg-amber-50 p-4 text-sm font-bold text-amber-900 underline" href={'/admin/properties/new?id=' + encodeURIComponent(resumeDraft)}>
+          เปิดฉบับร่างที่สร้างไว้เพื่อตรวจรูปและบันทึกต่อ
+        </Link>
+      )}
       {error && (
-        <div className="rounded-2xl bg-red-50 border border-red-200 p-4 text-xs sm:text-sm text-red-700 flex items-center space-x-2 animate-in fade-in">
+        <div ref={errorBox} tabIndex={-1} role="alert" className="rounded-2xl bg-red-50 border border-red-200 p-4 text-xs sm:text-sm text-red-700 flex items-center space-x-2 animate-in fade-in">
           <X className="w-4 h-4 text-red-600 shrink-0 cursor-pointer" onClick={() => setError('')} />
           <span>{error}</span>
         </div>
@@ -1282,7 +1336,7 @@ function PropertyEditor() {
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={submitting}
+            disabled={disableSave}
             className="flex items-center space-x-2 px-5 py-2.5 bg-gold-500 hover:bg-gold-400 text-navy-950 font-bold rounded-xl text-xs shadow-md transition-all active:scale-95 disabled:opacity-50"
           >
             {submitting ? (
@@ -1293,7 +1347,7 @@ function PropertyEditor() {
             ) : (
               <>
                 <Sparkles className="w-4 h-4" />
-                <span>{editId ? 'บันทึกการแก้ไข' : published ? 'บันทึกและเผยแพร่' : 'บันทึกฉบับร่าง'}</span>
+                <span>{uploadingImages || uploadingVideo ? 'กำลังเตรียมไฟล์…' : editId ? 'บันทึกการแก้ไข' : published ? 'บันทึกและเผยแพร่' : 'บันทึกฉบับร่าง'}</span>
               </>
             )}
           </button>
@@ -2323,11 +2377,12 @@ function PropertyEditor() {
                 <button
                   type="button"
                   onClick={() => {
+                    if (disablePhotos || !window.confirm('นำรูปทั้งหมดออกจากฟอร์มนี้? การเปลี่ยนแปลงจะมีผลเมื่อกดบันทึก')) return;
                     setImages([]);
                     setCoverImage('');
                   }}
                   className="text-[11px] font-semibold text-red-600 bg-red-50 hover:bg-red-100 px-2.5 py-1.5 rounded-xl border border-red-200 transition-colors"
-                  title="ล้างรูปทั้งหมด"
+                  disabled={disablePhotos} title="ล้างรูปทั้งหมด"
                 >
                   ล้างรูปทั้งหมด
                 </button>
@@ -2338,6 +2393,12 @@ function PropertyEditor() {
             </div>
           </div>
 
+          {mediaLocked && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+              <p className="min-w-0 flex-1 basis-56">ประกาศนี้กำลังเผยแพร่ คุณเปลี่ยนรูปปกได้ทันที หากต้องการเพิ่มหรือลบรูป ให้ย้ายเป็นฉบับร่างก่อน แล้วเผยแพร่อีกครั้งเมื่อพร้อม</p>
+              <button type="button" disabled={disableSave} onClick={moveToDraft} className="min-h-11 rounded-xl bg-navy-950 px-4 font-bold text-white">ย้ายเป็นฉบับร่างเพื่อแก้รูป</button>
+            </div>
+          )}
           <p className="rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
             รองรับ JPG, PNG และ WebP สูงสุด 100MB ต่อไฟล์ ระบบย่อรูปและใส่ลายน้ำตามที่เลือกให้อัตโนมัติ
           </p>
@@ -2438,7 +2499,7 @@ function PropertyEditor() {
               multiple
               accept="image/jpeg,image/png,image/webp,image/jpg"
               onChange={handleFileInputChange}
-              disabled={uploadingImages}
+              disabled={disablePhotos}
               className="sr-only"
             />
             <label
@@ -2473,13 +2534,13 @@ function PropertyEditor() {
             <input
               type="url"
               placeholder="วางลิงก์รูปทรัพย์ https://…"
-              value={imageUrlInput}
+              disabled={disablePhotos} value={imageUrlInput}
               onChange={(e) => setImageUrlInput(e.target.value)}
               className="min-w-0 flex-1 bg-gray-50 border border-gray-200 rounded-xl p-2.5 text-sm text-gray-900 focus:ring-2 focus:ring-gold-500 outline-hidden"
             />
             <button
               type="button"
-              onClick={handleAddImageUrl}
+              disabled={disablePhotos} onClick={handleAddImageUrl}
               className="px-4 py-2 bg-navy-950 text-gold-400 rounded-xl text-xs font-bold hover:bg-navy-900 transition-colors shrink-0"
             >
               เพิ่มรูปจากลิงก์
@@ -2523,7 +2584,7 @@ function PropertyEditor() {
                       ) : (
                         <button
                           type="button"
-                          onClick={() => setCoverImage(img)}
+                          disabled={submitting || uploadingImages} onClick={() => setCoverImage(img)}
                           className="absolute bottom-1.5 left-1.5 right-1.5 min-h-9 bg-black/75 hover:bg-gold-500 hover:text-navy-950 text-white text-[10px] font-bold py-1 rounded-sm transition-colors text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-400 z-10"
                         >
                           ตั้งเป็นหน้าปก
@@ -2532,7 +2593,7 @@ function PropertyEditor() {
 
                       <button
                         type="button"
-                        onClick={() => handleRemoveImage(i)}
+                        disabled={disablePhotos} onClick={() => handleRemoveImage(i)}
                         title="ลบรูปภาพนี้"
                         className="absolute top-1.5 right-1.5 w-6 h-6 bg-black/75 hover:bg-red-600 text-white rounded-full flex items-center justify-center text-xs transition-colors shadow-sm z-10"
                       >
@@ -2585,7 +2646,9 @@ function PropertyEditor() {
                 </div>
               </div>
 
-              {/* Or Direct Video File Upload */}
+              {useCloudflarePropertyBackend ? (
+                <p className="text-xs text-slate-500">ใช้ลิงก์ https:// จาก YouTube หรือเว็บไซต์วิดีโอที่รองรับ</p>
+              ) : (
               <div className="pt-2 border-t border-gray-100">
                 <span className="block text-xs font-bold text-navy-950 mb-2">
                   หรือเลือกอัปโหลดไฟล์คลิปวิดีโอจากเครื่อง (คลิปสั้นสูงสุด 5MB):
@@ -2628,6 +2691,7 @@ function PropertyEditor() {
                   รองรับนามสกุล .mp4, .webm, .mov (คลิปสั้นสูงสุด 5MB สำหรับโหมดท้องถิ่น — คลิปเต็มแนะนำอัปโหลด YouTube แล้ววางลิงก์ด้านบน)
                 </p>
               </div>
+              )}
             </div>
 
             {/* Right 5 Cols: Live Video Preview */}
@@ -2739,7 +2803,9 @@ function PropertyEditor() {
                     </option>
                   ))}
                 </select>
-                {staffError && <p role="alert" className="mt-2 text-xs text-red-700">{staffError}</p>}
+                {staffError && <div role="alert" className="mt-2 text-xs text-red-700">{staffError}
+                  <button type="button" className="ml-3 min-h-10 font-bold underline" disabled={staffLoading} onClick={() => setStaffAttempt(n => n + 1)}>โหลดรายชื่อนายหน้าอีกครั้ง</button>
+                </div>}
                 {selectedCatalogAgent?.catalog_public === false && <p role="status" className="mt-2 text-xs text-amber-800">นายหน้ารายนี้ยังรับผิดชอบประกาศได้ แต่ข้อมูลติดต่อจะไม่แสดงต่อสาธารณะ</p>}
               </div>
 
@@ -2978,7 +3044,7 @@ function PropertyEditor() {
           <div className="flex items-center space-x-3">
             <button
               type="submit"
-              disabled={submitting}
+              disabled={disableSave}
               className="px-4 sm:px-7 py-3 bg-linear-to-r/srgb from-gold-500 to-gold-400 hover:from-gold-400 hover:to-gold-300 text-navy-950 rounded-xl text-xs font-extrabold shadow-lg transition-all active:scale-95 flex items-center space-x-2 disabled:opacity-50"
             >
               {submitting ? (
@@ -2989,7 +3055,7 @@ function PropertyEditor() {
               ) : (
                 <>
                   <Sparkles className="w-4 h-4 fill-navy-950" />
-                  <span>{editId ? 'บันทึกการแก้ไข' : published ? 'บันทึกและเผยแพร่' : 'บันทึกฉบับร่าง'}</span>
+                  <span>{uploadingImages || uploadingVideo ? 'กำลังเตรียมไฟล์…' : editId ? 'บันทึกการแก้ไข' : published ? 'บันทึกและเผยแพร่' : 'บันทึกฉบับร่าง'}</span>
                 </>
               )}
             </button>

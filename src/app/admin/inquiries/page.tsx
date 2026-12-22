@@ -19,7 +19,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { fetchInquiries, updateInquiryStatus } from '@/lib/store/properties-store';
-import { logSystemActivity } from '@/lib/store/activity-store';
+import { useStaffRows } from '@/lib/admin-read';
 import { Inquiry } from '@/lib/types';
 import InquiryPhotos from '@/components/admin/InquiryPhotos';
 import { arabicDigits, areaSummary, formatQuantity, landLabel, locationLabel } from '@/lib/consignment-input';
@@ -44,9 +44,9 @@ function readInquiryFilter(value: string | null | undefined): InquiryFilter {
 
 function InquiriesContent() {
   const searchParams = useSearchParams();
-  const [inquiries, setInquiries] = useState<Inquiry[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const { rows: inquiries, setRows: setInquiries, loading, error: loadError, reload, unavailable } = useStaffRows(fetchInquiries);
+  const [actionError, setError] = useState('');
+  const error = actionError || loadError;
   const [busyId, setBusyId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<InquiryFilter>(() =>
     readInquiryFilter(searchParams?.get('filter')),
@@ -57,27 +57,18 @@ function InquiriesContent() {
   const [feedback, setFeedback] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const loadInquiries = async () => {
-    setLoading(true);
+  const loadInquiries = () => {
+    if (busyId) return;
     setError('');
-    try {
-      setInquiries(await fetchInquiries());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'โหลดรายการลูกค้าไม่สำเร็จ');
-    } finally {
-      setLoading(false);
-    }
+    setFeedback('');
+    void reload();
   };
-
-  useEffect(() => {
-    loadInquiries();
-  }, []);
   useEffect(() => {
     setStatusFilter(readInquiryFilter(searchParams?.get('filter')));
   }, [searchParams]);
 
   const handleUpdateStatus = async (id: string, newStatus: Inquiry['status']) => {
-    if (busyId) return;
+    if (busyId || loading || loadError) return;
     setBusyId(id);
     setError('');
     setFeedback('');
@@ -88,15 +79,6 @@ function InquiriesContent() {
       const statusLabel =
         statusOptions.find((option) => option.id === saved.status)?.label || saved.status;
       setFeedback(`บันทึกสถานะ “${statusLabel}” ของ ${saved.name} เรียบร้อยแล้ว`);
-      logSystemActivity({
-        category: 'inquiry',
-        action: 'inquiry_status_updated',
-        title: 'อัปเดตสถานะผู้ติดต่อ/ฝากขาย',
-        description: `เปลี่ยนสถานะลูกค้า "${saved.name}" เป็น [${statusLabel}]`,
-        target_id: saved.id,
-        target_name: saved.name,
-        actor_name: 'ผู้ดูแลระบบ',
-      }).catch(() => undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'บันทึกสถานะไม่สำเร็จ');
     } finally {
@@ -121,7 +103,7 @@ function InquiriesContent() {
     .filter((inquiry) => {
       if (statusFilter !== 'all' && inquiry.status !== statusFilter) return false;
       if (typeFilter !== 'all' && inquiry.inquiry_type !== typeFilter) return false;
-      const query = arabicDigits(searchQuery).toLowerCase();
+      const query = arabicDigits(searchQuery).trim().toLowerCase();
       const details = inquiry.consignment_details;
       if (!query) return true;
       return [
@@ -177,7 +159,7 @@ function InquiriesContent() {
           role="alert"
           className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
         >
-          {error}
+          {loadError && inquiries.length > 0 && 'กำลังแสดงข้อมูลครั้งก่อน กรุณาโหลดใหม่ก่อนเปลี่ยนสถานะ · '}{error}
         </p>
       )}
       {feedback && (
@@ -237,7 +219,7 @@ function InquiriesContent() {
               <span
                 className={`rounded-full px-1.5 text-xs ${statusFilter === option.id ? 'bg-white/15 text-gold-200' : 'bg-white text-slate-500'}`}
               >
-                {loading
+                {loading || unavailable
                   ? '—'
                   : inquiries.filter(
                       (inquiry) => option.id === 'all' || inquiry.status === option.id,
@@ -269,7 +251,7 @@ function InquiriesContent() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
           <p aria-live="polite" className="text-sm text-slate-500">
             {loading
-              ? 'กำลังโหลดข้อมูล…'
+              ? 'กำลังโหลดข้อมูล…' : unavailable ? 'ยังโหลดข้อมูลไม่ได้'
               : `แสดง ${filtered.length} จาก ${inquiries.length} รายการ · ล่าสุดก่อน`}
           </p>
           {hasFilters && (
@@ -466,7 +448,7 @@ function InquiriesContent() {
                     <select
                       id={`inquiry-status-${inquiry.id}`}
                       value={inquiry.status}
-                      disabled={busyId !== null}
+                      disabled={busyId !== null || !!loadError}
                       onChange={(event) =>
                         handleUpdateStatus(inquiry.id, event.target.value as Inquiry['status'])
                       }

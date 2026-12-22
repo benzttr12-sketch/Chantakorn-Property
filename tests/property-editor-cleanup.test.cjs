@@ -59,8 +59,10 @@ async function editor(existing, backend = 'firebase', catalogAgents = [{ id: sta
       fetchInquiryById: async id => id === 'lead' ? inquirySource : null,
       fetchUsers: async () => { profileReads++; return [{ ...staff }]; }, fetchAdminPropertyById: async () => propertyResponse === undefined ? existing ?? null : propertyResponse,
       createProperty: async property => { saved.push(property); return { ...property, id: 'created' }; },
-      updateProperty: async (_id, property) => { saved.push(property); },
+      updateProperty: async (id, property) => { saved.push(property); return { ...existing, ...property, id }; },
     },
+    '@/lib/admin-operations': load('lib/admin-operations.ts'),
+    '@/lib/admin-read': load('lib/admin-read.ts'),
     '@/lib/store/agents-store': { getAgents: () => [] },
     '@/lib/staff-api': { fetchStaffApi: async () => Response.json({}) },
     '@/lib/inquiry-listing': load('lib/inquiry-listing.ts'),
@@ -322,4 +324,35 @@ test('missing consignment details never open a blank publishable editor', async 
   const ui = await editor(undefined, 'firebase', undefined, undefined, { inquiry_type: 'viewing' });
   assert.equal(nodes(ui.render()).some(node => node.type === 'form'), false);
   assert.match(text(ui.render()), /ไม่พบคำขอฝากขาย/);
+});
+
+test('published D1 listings cannot queue media edits until the staff member confirms draft mode', async () => {
+  const ui = await editor(existingProperty({ published: true }), 'cloudflare');
+  const tree = ui.render();
+  assert.ok(button(tree, 'ย้ายเป็นฉบับร่างเพื่อแก้รูป'));
+  assert.equal(button(tree, 'เพิ่มรูปจากลิงก์').props.disabled, true);
+  assert.equal(nodes(tree).find(node => node.props.id === 'property-image-upload').props.disabled, true);
+  assert.equal(nodes(tree).find(node => node.props.title === 'ลบรูปภาพนี้').props.disabled, true);
+  await button(tree, 'เพิ่มรูปจากลิงก์').props.onClick();
+  assert.equal(ui.saved.length, 0);
+});
+
+test('the editor prevents an early save while preparing a new cover and can save after preparation', async () => {
+  const ui = await editor(existingProperty({}), 'cloudflare');
+  nodes(ui.render()).find(node => node.props.placeholder === 'วางลิงก์รูปทรัพย์ https://…').props.onChange({ target: { value: photo + '2' } });
+  const adding = button(ui.render(), 'เพิ่มรูปจากลิงก์').props.onClick();
+  await nodes(ui.render()).find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+  assert.equal(ui.saved.length, 0);
+  await adding;
+  await nodes(ui.render()).find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+  assert.equal(ui.saved.length, 1);
+  assert.deepEqual(Array.from(ui.saved[0].images), [photo, photo + '2']);
+  assert.equal(ui.saved[0].cover_image, photo);
+});
+
+test('an invalid D1 slug cannot be sent to the catalog', async () => {
+  const ui = await editor(existingProperty({ slug: 'spaces in link' }), 'cloudflare');
+  await nodes(ui.render()).find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+  assert.equal(ui.saved.length, 0);
+  assert.match(text(ui.render()), /120 ตัวอักษร/);
 });

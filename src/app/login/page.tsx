@@ -54,6 +54,8 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
   const activeRef = React.useRef(true);
+  const [sessionAttempt, setSessionAttempt] = useState(0);
+  const [restoreFailed, setRestoreFailed] = useState(false);
 
   const handleSuccessfulAuth = (role: string) => {
     const isStaff = role === 'ADMIN' || role === 'AGENT';
@@ -85,21 +87,39 @@ function LoginForm() {
   React.useEffect(() => {
     let active = true;
     activeRef.current = true;
+    setCheckingSession(true);
+    setRestoreFailed(false);
+    let waiting = true;
+    const timer = window.setTimeout(() => {
+      if (!active || !waiting) return;
+      waiting = false;
+      setCheckingSession(false);
+      setRestoreFailed(true);
+      setError('การตรวจสอบบัญชีใช้เวลานาน กรุณาตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง');
+    }, 20000);
     getCurrentUserProfile({ surfaceRedirectError: true })
       .then(profile => {
-        if (active && profile) handleSuccessfulAuth(profile.role);
-        else if (active) setCheckingSession(false);
+        if (!active || !waiting) return;
+        waiting = false;
+        window.clearTimeout(timer);
+        if (profile) handleSuccessfulAuth(profile.role);
+        else setCheckingSession(false);
       })
       .catch(err => {
-        if (!active) return;
+        if (!active || !waiting) return;
+        waiting = false;
+        window.clearTimeout(timer);
+        setRestoreFailed(true);
         setCheckingSession(false);
         setError('ตรวจสอบสถานะเข้าสู่ระบบไม่สำเร็จ: ' + friendlyAuthError(err));
       });
-    return () => { active = false; activeRef.current = false; };
+    return () => { active = false; activeRef.current = false; window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [sessionAttempt]);
 
   const handleGoogleLogin = async () => {
+    if (checkingSession || loading) return;
+    setRestoreFailed(false);
     setError('');
     setIsUnauthorizedDomain(false);
     setLoading(true);
@@ -119,14 +139,18 @@ function LoginForm() {
 
   const handleCopyCurrentDomain = () => {
     if (typeof window !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(window.location.hostname);
-      setCopiedDomain(true);
-      setTimeout(() => setCopiedDomain(false), 2500);
+      void navigator.clipboard.writeText(window.location.hostname).then(() => {
+        setCopiedDomain(true);
+        setTimeout(() => setCopiedDomain(false), 2500);
+      }).catch(() => setCopiedDomain(false));
     }
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (checkingSession || loading) return;
+    setIsUnauthorizedDomain(false);
+    setRestoreFailed(false);
     setError('');
     setLoading(true);
 
@@ -134,7 +158,7 @@ function LoginForm() {
 
     if (dataBackend === 'firebase') {
       try {
-        const profile = await loginWithEmail(email, password);
+        const profile = await loginWithEmail(email.trim(), password);
         if (!activeRef.current) return;
         handleSuccessfulAuth(profile.role);
         return;
@@ -175,6 +199,10 @@ function LoginForm() {
         <div role="alert" className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-600 flex items-center space-x-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
+          {restoreFailed && (
+            <button type="button" disabled={loading || checkingSession} className="shrink-0 underline font-semibold"
+              onClick={() => { setError(''); setCheckingSession(true); setSessionAttempt(attempt => attempt + 1); }}>ตรวจสอบอีกครั้ง</button>
+          )}
         </div>
       )}
 

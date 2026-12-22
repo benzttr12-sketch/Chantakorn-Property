@@ -15,6 +15,7 @@ import {
   collection, 
   getDocs, 
   getDocFromServer,
+  runTransaction,
   doc, 
   setDoc, 
   deleteField,
@@ -493,12 +494,27 @@ export async function fetchInquiryById(id: string): Promise<Inquiry | null> {
   return getLocalInquiries().find(inquiry => inquiry.id === id) || null;
 }
 
+// Older inquiries may have a Firestore timestamp, a missing phone or no creation date.
+function inquiryRow(id: string, fields: Record<string, unknown>): Inquiry {
+  const raw = fields.created_at;
+  const date = typeof raw === 'string' ? Date.parse(raw)
+    : raw && typeof raw === 'object' && 'toMillis' in raw && typeof raw.toMillis === 'function'
+      ? raw.toMillis() : NaN;
+  return {
+    ...fields, id,
+    name: typeof fields.name === 'string' && fields.name.trim() ? fields.name : 'ไม่ระบุชื่อ',
+    phone: typeof fields.phone === 'string' || typeof fields.phone === 'number' ? String(fields.phone).trim() : '',
+    message: typeof fields.message === 'string' ? fields.message : '',
+    created_at: Number.isFinite(new Date(date).getTime()) ? new Date(date).toISOString() : '',
+  } as Inquiry;
+}
+
 export async function fetchInquiries(): Promise<Inquiry[]> {
   requireStaffBackend();
   const firestore: Firestore | null = db;
   if (dataBackend === 'firebase' && firestore) {
     const snap = await getDocs(collection(firestore, 'inquiries'));
-    const inqs = snap.docs.map(d => ({ ...d.data(), id: d.id } as Inquiry));
+    const inqs = snap.docs.map(d => inquiryRow(d.id, d.data()));
     return inqs.sort((a, b) => b.created_at.localeCompare(a.created_at));
   }
   return getLocalInquiries();
@@ -509,14 +525,13 @@ export async function updateInquiryStatus(id: string, status: Inquiry['status'])
   let updatedInquiry: Inquiry | null = null;
   const firestore: Firestore | null = db;
   if (dataBackend === 'firebase' && firestore) {
-    try {
-      await setDoc(doc(firestore, 'inquiries', id), { status }, { merge: true });
-      const snap = await getDocs(collection(firestore, 'inquiries'));
-      const found = snap.docs.find(d => d.id === id);
-      updatedInquiry = found ? ({ ...found.data(), id: found.id } as Inquiry) : null;
-    } catch (err) {
-      console.error('Firestore updateInquiryStatus error:', err);
-    }
+    const reference = doc(firestore, 'inquiries', id);
+    updatedInquiry = await runTransaction(firestore, async transaction => {
+      const existing = await transaction.get(reference);
+      if (!existing.exists()) return null;
+      transaction.update(reference, { status });
+      return inquiryRow(id, { ...existing.data(), status });
+    });
   } else {
     const inquiries = getLocalInquiries();
     const inquiry = inquiries.find(item => item.id === id);
@@ -528,7 +543,8 @@ export async function updateInquiryStatus(id: string, status: Inquiry['status'])
   }
 
   if (updatedInquiry) {
-    const statusLabel = status === 'contacted' ? 'ติดต่อแล้ว' : 'รอดำเนินการ';
+    const statusLabel = { new: 'รอติดต่อ', contacted: 'ติดต่อแล้ว', scheduled: 'นัดชมแล้ว', closed: 'ปิดรายการ' }[status];
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('staff-inquiries-updated'));
     logSystemActivity({
       category: 'inquiry',
       action: 'inquiry_status_updated',

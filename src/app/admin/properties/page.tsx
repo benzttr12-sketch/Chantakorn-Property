@@ -22,15 +22,17 @@ import {
 } from 'lucide-react';
 import CollapsiblePropertyCard from '@/components/admin/CollapsiblePropertyCard';
 import {
-  fetchAdminProperties,
   fetchAdminPropertiesPage,
   updateProperty,
   deleteProperty,
   createProperty,
 } from '@/lib/store/properties-store';
+import { fetchStaffPropertyPreview } from '@/lib/cloudflare-property-preview';
+import { staffRead } from '@/lib/admin-read';
 import { useCloudflarePropertyBackend } from '@/lib/cloudflare-properties';
 import { Property, PropertyStatus } from '@/lib/types';
 import {
+  adminSlug, copyListingPhotos, savedDraftId,
   parseAdminPrice,
   toggleVisibleSelection,
   runSelectedOperations,
@@ -102,7 +104,10 @@ function PropertiesContent() {
     total: number;
     counts: Record<StatusFilter, number>;
   }>({ nextCursor: null, total: 0, counts: { all: 0, sale: 0, rent: 0, featured: 0, draft: 0, published: 0 } });
-  const [error, setError] = useState('');
+  const [actionError, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const error = [actionError, loadError].filter(Boolean).join(' · ');
+  const requestRevision = useRef(0);
   const [busy, setBusy] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(() =>
@@ -127,6 +132,7 @@ function PropertiesContent() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkConfirmDelete, setBulkConfirmDelete] = useState(false);
   const [bulkDeleteRevisions, setBulkDeleteRevisions] = useState<Record<string, string | undefined>>({});
+  const [draftId, setDraftId] = useState<string | null>(null);
   const [quickModalOpen, setQuickModalOpen] = useState(false);
   const confirmationRef = useRef<HTMLDivElement>(null);
 
@@ -237,10 +243,11 @@ function PropertiesContent() {
   } | null>(null);
   const [highlightedRowId, setHighlightedRowId] = useState<string | null>(null);
 
+  const writePending = busy || inlineUpdatingId !== null;
   const handleStartEditPrice = (prop: Property) => {
     setEditingPriceId(prop.id);
     setEditingPriceRevision(prop.updated_at);
-    setInlinePriceInput(String(prop.price || ''));
+    setInlinePriceInput(String(prop.price ?? ''));
   };
 
   const handleCancelEditPrice = () => {
@@ -266,6 +273,7 @@ function PropertiesContent() {
       );
       setEditingPriceId(null);
       setInlinePriceInput('');
+      if (useCloudflarePropertyBackend && (sortBy === 'price_desc' || sortBy === 'price_asc')) await loadData(false);
       setHighlightedRowId(propId);
       setTimeout(() => setHighlightedRowId(null), 3500);
       setInlineSuccessToast({ id: propId, message: 'บันทึกราคาใหม่สำเร็จ' });
@@ -289,6 +297,7 @@ function PropertiesContent() {
       );
       setHighlightedRowId(propId);
       setTimeout(() => setHighlightedRowId(null), 3500);
+      if (useCloudflarePropertyBackend) await loadData(false);
       setInlineSuccessToast({
         id: propId,
         message: `เปลี่ยนสถานะเป็น "${newStatus === 'rent' ? 'เช่า' : 'ขาย'}" เรียบร้อยแล้ว`,
@@ -301,60 +310,77 @@ function PropertiesContent() {
     }
   };
 
-  const loadPage = async (cursor: string | null = null, append = false) => {
-    if (append) setLoadingMore(true); else setLoading(true);
-    setError('');
+  // An older response must never replace a new search or append to another filter.
+  const loadPage = async (cursor: string | null = null, append = false, keepRows = 0) => {
+    const revision = ++requestRevision.current;
+    setLoadingMore(append);
+    setLoading(!append);
+    setLoadError('');
     try {
-      const page = await fetchAdminPropertiesPage({
-        searchQuery,
-        filter: statusFilter,
-        type: typeFilter,
-        district: districtFilter,
-        sortBy,
-      }, cursor);
-      setProperties(previous => append
-        ? [...previous, ...page.data.filter(row => !previous.some(item => item.id === row.id))]
-        : page.data);
-      if (!append) setSelectedIds(previous => previous.filter(id => page.data.some(row => row.id === id)));
-      setAdminPage({ nextCursor: page.nextCursor, total: page.total, counts: page.counts });
+      const filters = { searchQuery, filter: statusFilter, type: typeFilter, district: districtFilter, sortBy };
+      const rows = new Map<string, Property>();
+      const visited = new Set<string>();
+      if (cursor) visited.add(cursor);
+      let next = cursor;
+      // Refresh only as many pages as the staff member had already loaded.
+      for (;;) {
+        const page = await staffRead(fetchAdminPropertiesPage(filters, next));
+        if (revision !== requestRevision.current) return;
+        for (const row of page.data) rows.set(row.id, row);
+        next = page.nextCursor;
+        if (next && (visited.has(next) || !page.data.length)) throw new Error('ข้อมูลหน้าถัดไปไม่ถูกต้อง กรุณาโหลดใหม่');
+        if (!next || append || rows.size >= keepRows || visited.size >= Math.ceil(keepRows / 50)) {
+          const incoming = Array.from(rows.values());
+          setProperties(previous => append
+            ? [...previous, ...incoming.filter(row => !previous.some(item => item.id === row.id))]
+            : incoming);
+          if (!append) setSelectedIds(previous => previous.filter(id => rows.has(id)));
+          setAdminPage({ nextCursor: next, total: page.counts[statusFilter], counts: page.counts });
+          break;
+        }
+        visited.add(next);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'โหลดข้อมูลไม่สำเร็จ');
+      if (revision !== requestRevision.current) return;
+      setLoadError(err instanceof Error ? err.message : 'โหลดข้อมูลไม่สำเร็จ');
+      if (!append) {
+        setProperties([]);
+        setSelectedIds([]);
+        setAdminPage(previous => ({ ...previous, nextCursor: null, total: 0 }));
+      }
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      if (revision === requestRevision.current) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
   };
 
   const loadData = async (clearError = true) => {
-    if (useCloudflarePropertyBackend) {
-      await loadPage(null, false);
-      return;
-    }
-    setLoading(true);
     if (clearError) setError('');
-    try {
-      const data = await fetchAdminProperties();
-      setProperties(data);
-      setSelectedIds((previous) =>
-        previous.filter((id) => data.some((property) => property.id === id)),
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'โหลดข้อมูลไม่สำเร็จ');
-    } finally {
-      setLoading(false);
-    }
+    await loadPage(null, false, properties.length);
   };
 
+  const filterKey = useCloudflarePropertyBackend
+    ? JSON.stringify([searchQuery, statusFilter, districtFilter, typeFilter, sortBy])
+    : 'local';
+
   useEffect(() => {
-    if (!useCloudflarePropertyBackend) {
-      loadData();
-      return;
-    }
-    // Server-side filters: debounce text search, reset the cursor on any change.
-    const timer = setTimeout(() => { void loadPage(null, false); }, searchQuery.trim() ? 300 : 0);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadPage/loadData intentionally read the current filters
-  }, [searchQuery, statusFilter, districtFilter, typeFilter, sortBy]);
+    const revision = ++requestRevision.current;
+    setLoading(true);
+    setLoadingMore(false);
+    setLoadError('');
+    setError('');
+    setProperties([]);
+    setSelectedIds([]);
+    setEditingPriceId(null);
+    setAdminPage(previous => ({ ...previous, nextCursor: null, total: 0 }));
+    const timer = setTimeout(() => {
+      if (revision === requestRevision.current) void loadPage();
+    }, useCloudflarePropertyBackend && searchQuery.trim() ? 300 : 0);
+    return () => { clearTimeout(timer); requestRevision.current++; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- non-Cloudflare filters are applied locally
+  }, [filterKey]);
 
   useEffect(() => {
     setStatusFilter(readStatusFilter(searchParams?.get('filter') || searchParams?.get('status')));
@@ -370,6 +396,7 @@ function PropertiesContent() {
       setProperties((previous) =>
         previous.map((property) => (property.id === prop.id ? saved : property)),
       );
+      if (useCloudflarePropertyBackend) await loadData(false);
       setInlineSuccessToast({
         id: prop.id,
         message: saved.featured ? 'ตั้งเป็นทรัพย์เด่นแล้ว' : 'ยกเลิกทรัพย์เด่นแล้ว',
@@ -391,6 +418,7 @@ function PropertiesContent() {
       setProperties((previous) =>
         previous.map((property) => (property.id === prop.id ? saved : property)),
       );
+      if (useCloudflarePropertyBackend) await loadData(false);
       setInlineSuccessToast({
         id: prop.id,
         message: saved.published ? 'เผยแพร่ทรัพย์แล้ว' : 'เปลี่ยนเป็นแบบร่างแล้ว',
@@ -447,22 +475,35 @@ function PropertiesContent() {
     setBusy(true);
     setError('');
     try {
-      const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-      const newSlug = `${prop.slug || 'property'}-copy-${randomSuffix}`;
+      const newSlug = adminSlug(prop.slug || 'property', 'copy-' + crypto.randomUUID().slice(0, 8));
+      const photos = useCloudflarePropertyBackend
+        ? await copyListingPhotos(prop, async src => {
+            const blob = await staffRead(fetchStaffPropertyPreview(src, prop.id));
+            return new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('อ่านรูปไม่ได้'));
+              reader.onerror = () => reject(new Error('อ่านรูปไม่ได้'));
+              reader.readAsDataURL(blob);
+            });
+          })
+        : { images: prop.images, cover_image: prop.cover_image };
       const duplicated: Property = {
         ...prop,
+        ...photos,
         id: crypto.randomUUID(),
-        title: `(คัดลอก) ${prop.title}`,
+        title: `(คัดลอก) ${prop.title}`.slice(0, 180),
         slug: newSlug,
         published: false, // Start as draft so agent can review/edit
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
-      await createProperty(duplicated);
+      const draft = await createProperty(duplicated);
+      setDraftId(draft.id);
       setDuplicateSuccessMessage(`คัดลอก "${prop.title}" เรียบร้อยแล้ว (บันทึกเป็นแบบร่าง)`);
       setTimeout(() => setDuplicateSuccessMessage(null), 4000);
       await loadData();
     } catch (err) {
+      setDraftId(savedDraftId(err));
       setError(err instanceof Error ? err.message : 'ไม่สามารถคัดลอกทรัพย์ได้');
     } finally {
       setBusy(false);
@@ -675,13 +716,14 @@ function PropertiesContent() {
   const allVisibleExpanded =
     filteredProperties.length > 0 &&
     filteredProperties.every((property) => expandedRowIds.includes(property.id));
-  const activeFilterCount = Number(districtFilter !== 'all') + Number(typeFilter !== 'all');
+  const activeFilterCount = Number(districtFilter !== 'all') + Number(typeFilter !== 'all') + Number(sortBy !== 'newest');
   const hasFilters = searchQuery.trim() !== '' || statusFilter !== 'all' || activeFilterCount > 0;
   const resetFilters = () => {
     setSearchQuery('');
     setStatusFilter('all');
     setDistrictFilter('all');
     setTypeFilter('all');
+    setSortBy('newest');
   };
   const statusCount = (id: StatusFilter) =>
     useCloudflarePropertyBackend
@@ -731,11 +773,19 @@ function PropertiesContent() {
           <button
             type="button"
             onClick={() => loadData()}
-            disabled={loading}
+            disabled={loading || loadingMore || writePending}
             className="min-h-10 rounded-lg bg-white px-3 font-semibold disabled:opacity-50"
           >
             โหลดข้อมูลใหม่
           </button>
+        </div>
+      )}
+      {draftId && (
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-100 p-3 text-sm">
+          <Link className="font-semibold underline" href={'/admin/properties/new?id=' + encodeURIComponent(draftId)}>
+            เปิดแก้ไขฉบับร่าง {formatPropertyCode(draftId)} และตรวจรูป
+          </Link>
+          <button type="button" onClick={() => setDraftId(null)} aria-label="ปิดลิงก์ฉบับร่าง"><X className="h-4 w-4" /></button>
         </div>
       )}
       {duplicateSuccessMessage && (
@@ -784,6 +834,7 @@ function PropertiesContent() {
               id="admin-property-search"
               type="search"
               placeholder="ค้นหาชื่อทรัพย์ อำเภอ หรือรหัส CK…"
+              disabled={writePending}
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
               className="min-h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-3 text-base text-navy-950 focus:outline-hidden focus:ring-2 focus:ring-gold-400"
@@ -814,6 +865,7 @@ function PropertiesContent() {
             <button
               key={option.id}
               type="button"
+              disabled={writePending}
               aria-pressed={statusFilter === option.id}
               onClick={() => setStatusFilter(option.id)}
               className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium transition ${statusFilter === option.id ? 'bg-navy-950 text-white' : 'bg-slate-50 text-slate-600 hover:bg-slate-100'}`}
@@ -822,7 +874,7 @@ function PropertiesContent() {
               <span
                 className={`rounded-full px-1.5 text-xs ${statusFilter === option.id ? 'bg-white/15 text-gold-200' : 'bg-white text-slate-500'}`}
               >
-                {loading ? '—' : statusCount(option.id)}
+                {loading || (loadError && !properties.length) ? '—' : statusCount(option.id)}
               </span>
             </button>
           ))}
@@ -835,6 +887,7 @@ function PropertiesContent() {
             <label className="space-y-1.5 text-xs font-semibold text-slate-500">
               อำเภอ
               <select
+                disabled={writePending}
                 value={districtFilter}
                 onChange={(event) => setDistrictFilter(event.target.value)}
                 className="block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-navy-950"
@@ -850,6 +903,7 @@ function PropertiesContent() {
             <label className="space-y-1.5 text-xs font-semibold text-slate-500">
               ประเภททรัพย์
               <select
+                disabled={writePending}
                 value={typeFilter}
                 onChange={(event) => setTypeFilter(event.target.value)}
                 className="block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-navy-950"
@@ -866,6 +920,7 @@ function PropertiesContent() {
             <label className="space-y-1.5 text-xs font-semibold text-slate-500">
               เรียงตาม
               <select
+                disabled={writePending}
                 value={sortBy}
                 onChange={(event) => setSortBy(event.target.value as SortOrder)}
                 className="block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-navy-950"
@@ -892,7 +947,7 @@ function PropertiesContent() {
               <button
                 type="button"
                 onClick={() => void loadPage(adminPage.nextCursor, true)}
-                disabled={loadingMore || loading}
+                disabled={loadingMore || loading || writePending}
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-navy-950 px-3 text-sm font-semibold text-white disabled:opacity-50"
               >
                 {loadingMore ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
@@ -902,6 +957,7 @@ function PropertiesContent() {
             {hasFilters && (
               <button
                 type="button"
+                disabled={writePending}
                 onClick={resetFilters}
                 className="min-h-9 rounded-lg px-2 text-sm font-semibold text-navy-950 underline underline-offset-4"
               >
@@ -949,7 +1005,7 @@ function PropertiesContent() {
             <button
               type="button"
               onClick={() => loadData()}
-              disabled={loading}
+              disabled={loading || loadingMore || writePending}
               className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50"
             >
               <RotateCcw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
@@ -965,10 +1021,11 @@ function PropertiesContent() {
               className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50"
             >
               <Download className="h-4 w-4" />
-              ส่งออก CSV
+              ส่งออก CSV ({sortedProperties.length} รายการที่โหลดแล้ว)
             </button>
             <button
               type="button"
+              disabled={writePending}
               onClick={() => setQuickModalOpen(true)}
               className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm text-slate-600 hover:bg-slate-50"
             >
@@ -1010,7 +1067,7 @@ function PropertiesContent() {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={busy || loading || inlineUpdatingId !== null}
+              disabled={busy || loading || loadingMore || inlineUpdatingId !== null}
               onClick={() => handleBulkPublish(true)}
               className="min-h-11 rounded-xl bg-gold-400 px-4 text-sm font-semibold text-navy-950 disabled:opacity-50"
             >
@@ -1018,7 +1075,7 @@ function PropertiesContent() {
             </button>
             <button
               type="button"
-              disabled={busy || loading || inlineUpdatingId !== null}
+              disabled={busy || loading || loadingMore || inlineUpdatingId !== null}
               onClick={() => handleBulkPublish(false)}
               className="min-h-11 rounded-xl border border-white/20 px-4 text-sm font-semibold disabled:opacity-50"
             >
@@ -1026,7 +1083,7 @@ function PropertiesContent() {
             </button>
             <button
               type="button"
-              disabled={busy || loading || inlineUpdatingId !== null}
+              disabled={busy || loading || loadingMore || inlineUpdatingId !== null}
               onClick={() => {
                 setBulkDeleteRevisions(Object.fromEntries(properties.filter(p => selectedIds.includes(p.id)).map(p => [p.id, p.updated_at])));
                 setBulkConfirmDelete(true);
@@ -1076,6 +1133,7 @@ function PropertiesContent() {
           {hasFilters && !error && (
             <button
               type="button"
+              disabled={writePending}
               onClick={resetFilters}
               className="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-navy-950"
             >
@@ -1121,7 +1179,7 @@ function PropertiesContent() {
               }}
               onUpdateNotes={handleUpdatePropertyNotes}
               completionScore={getCompletionScore(prop)}
-              busy={busy}
+              busy={busy || loadingMore}
             />
           ))}
         </div>
@@ -1215,7 +1273,8 @@ function PropertiesContent() {
           isOpen={quickModalOpen}
           onClose={() => setQuickModalOpen(false)}
           onSuccess={(newProp) => {
-            setDuplicateSuccessMessage(`🎉 ลงทรัพย์ "${newProp.title}" เรียบร้อยแล้ว!`);
+            setDraftId(newProp.published ? null : newProp.id);
+            setDuplicateSuccessMessage(`${newProp.published ? 'เผยแพร่' : 'บันทึกฉบับร่าง'} “${newProp.title}” แล้ว`);
             setTimeout(() => setDuplicateSuccessMessage(null), 5000);
             loadData();
           }}

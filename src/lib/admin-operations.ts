@@ -37,3 +37,26 @@ export async function runSelectedOperations(
     { succeeded: [], failed: [] },
   );
 }
+
+// The catalog accepts Unicode letters and digits, but not Thai combining marks or punctuation.
+export function adminSlug(prefix: string, suffix: string): string {
+  const base = prefix.replace(/[^\p{L}\p{N}_-]/gu, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  return (base || 'property').slice(0, 119 - suffix.length).replace(/-+$/, '') + '-' + suffix;
+}
+
+export function savedDraftId(reason: unknown): string | null {
+  if (!reason || typeof reason !== 'object' || !('draftId' in reason)) return null;
+  return typeof reason.draftId === 'string' && /^[a-zA-Z0-9_-]{1,120}$/.test(reason.draftId)
+    ? reason.draftId : null;
+}
+
+/** Copy actual bytes into a new draft. Media URLs belong to the source listing only. */
+export async function copyListingPhotos(
+  listing: { images: string[]; cover_image: string },
+  readPhoto: (url: string) => Promise<string>,
+) {
+  const sources = Array.from(new Set([...listing.images, listing.cover_image].filter(Boolean)));
+  const photos: string[] = [];
+  for (const src of sources) photos.push(await readPhoto(src));
+  return { images: photos, cover_image: photos[sources.indexOf(listing.cover_image)] || photos[0] || '' };
+}

@@ -231,6 +231,8 @@ function cleanOutgoing(value: Record<string, unknown>): Record<string, unknown> 
   }
   if (outgoing.year_built === undefined && Object.prototype.hasOwnProperty.call(value, 'year_built'))
     outgoing.year_built = null;
+  if (outgoing.video_url === undefined && Object.prototype.hasOwnProperty.call(value, 'video_url'))
+    outgoing.video_url = null;
   if (outgoing.internal_notes === undefined && Object.prototype.hasOwnProperty.call(value, 'internal_notes'))
     outgoing.internal_notes = null;
   return outgoing;
@@ -331,7 +333,7 @@ export async function cloudflareCreateProperty(value: Omit<Property, 'id' | 'cre
     if (requestedPublished) property = await patch(property.id, property.updated_at || '', { published: true });
     return property;
   } catch (e) {
-    throw new Error(`สร้างประกาศฉบับร่างไว้แล้ว (${property.id}) แต่ยังดำเนินการต่อไม่สำเร็จ: ${e instanceof Error ? e.message : 'โปรดลองอีกครั้ง'}`);
+    throw Object.assign(new Error(`สร้างประกาศฉบับร่างไว้แล้ว (${property.id}) แต่ยังดำเนินการต่อไม่สำเร็จ: ${e instanceof Error ? e.message : 'โปรดลองอีกครั้ง'}`), { draftId: property.id });
   }
 }
 

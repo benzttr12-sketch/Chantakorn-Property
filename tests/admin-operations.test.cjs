@@ -59,3 +59,27 @@ test('bulk operation waits for all results and preserves failures for a safe ret
   assert.deepEqual(Array.from(result.succeeded), ['saved']);
   assert.deepEqual(Array.from(result.failed), ['missing', 'network']);
 });
+
+test('admin slugs generated from long Thai titles use only characters accepted by the catalog', () => {
+  const { adminSlug, savedDraftId } = moduleContext.exports;
+  for (const title of ['ที่ดินใกล้สนามบิน', '🔥🏡', 'บ้านหาดใหญ่-'.repeat(40)]) {
+    const slug = adminSlug(title, 'copy-13579');
+    assert.match(slug, /^[\p{L}\p{N}_-]{1,120}$/u);
+    assert.ok(slug.endsWith('-copy-13579'));
+  }
+  assert.equal(savedDraftId({ draftId: 'draft-13579' }), 'draft-13579');
+  assert.equal(savedDraftId({ draftId: '../invalid' }), null);
+  assert.equal(savedDraftId(new Error('not saved')), null);
+});
+
+test('copying a listing reads each distinct photo once and preserves the chosen cover', async () => {
+  const { copyListingPhotos } = moduleContext.exports;
+  const reads = [];
+  const source = { images: ['one', 'two', 'two'], cover_image: 'two' };
+  const copy = await copyListingPhotos(source, async url => { reads.push(url); return 'bytes-' + url; });
+  assert.deepEqual(reads, ['one', 'two']);
+  assert.deepEqual(Array.from(copy.images), ['bytes-one', 'bytes-two']);
+  assert.equal(copy.cover_image, 'bytes-two');
+  assert.equal(source.cover_image, 'two');
+  await assert.rejects(copyListingPhotos(source, async () => { throw new Error('photo unavailable'); }), /photo unavailable/);
+});
