@@ -29,7 +29,14 @@ async function staffToken(): Promise<string> {
 }
 
 async function request<T>(path: string, options: RequestInit = {}, staff = false): Promise<T> {
-  const url = configuredOrigin() + path;
+  // Preview domains change on each build. Only anonymous catalog reads use the
+  // preview route. Staff operations remain on the configured Worker origin.
+  let url = configuredOrigin() + path;
+  if (!staff && !options.method && process.env.NEXT_PUBLIC_PREVIEW_CATALOG === 'true') {
+    const base = (process.env.NEXT_PUBLIC_BASE_PATH || '') + '/api/preview-catalog';
+    if (path.startsWith('/v1/properties?')) url = base + path.slice('/v1/properties'.length);
+    if (path.startsWith('/v1/properties/')) url = base + '?id=' + path.slice('/v1/properties/'.length);
+  }
   const headers = new Headers(options.headers);
   if (staff) headers.set('Authorization', `Bearer ${await staffToken()}`);
   // Limit anonymous catalog reads only. Never interrupt an upload or a staff mutation.

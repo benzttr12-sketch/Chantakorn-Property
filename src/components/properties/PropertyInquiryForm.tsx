@@ -44,7 +44,7 @@ export default function PropertyInquiryForm({ property }: PropertyInquiryFormPro
     try {
       const fullMessage = formMode === 'booking' 
         ? `[ขอนัดชมสถานที่จริง] วันที่: ${selectedDate} | ช่วงเวลา: ${timeSlot}\nข้อความ: ${message}`
-        : message;
+        : message.trim() || `สนใจทรัพย์ "${property.title}" รหัส ${formatPropertyCode(property.id)}`;
 
       await submitInquiry({
         property_id: property.id,
@@ -70,7 +70,8 @@ export default function PropertyInquiryForm({ property }: PropertyInquiryFormPro
       <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-2xl mb-5">
         <button
           type="button"
-          onClick={() => setFormMode('booking')}
+          disabled={submitting}
+          onClick={() => { setSuccess(false); setError(''); setFormMode('booking'); }}
           className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 cursor-pointer ${
             formMode === 'booking'
               ? 'bg-navy-950 text-gold-400 shadow-xs'
@@ -82,7 +83,8 @@ export default function PropertyInquiryForm({ property }: PropertyInquiryFormPro
         </button>
         <button
           type="button"
-          onClick={() => setFormMode('inquiry')}
+          disabled={submitting}
+          onClick={() => { setSuccess(false); setError(''); setFormMode('inquiry'); }}
           className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 cursor-pointer ${
             formMode === 'inquiry'
               ? 'bg-navy-950 text-gold-400 shadow-xs'
@@ -111,7 +113,7 @@ export default function PropertyInquiryForm({ property }: PropertyInquiryFormPro
           <div>
             <h4 className="font-bold text-navy-950 text-sm">ได้รับข้อมูลเรียบร้อยแล้ว</h4>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              เจ้าหน้าที่ผู้ดูแลทรัพย์จะติดต่อกลับที่เบอร์ <strong className="font-mono">{phone}</strong> เพื่อยืนยันนัดหมายครับ
+              เจ้าหน้าที่ผู้ดูแลทรัพย์จะติดต่อกลับที่เบอร์ <strong className="font-mono">{phone}</strong> {formMode === 'booking' ? 'เพื่อยืนยันนัดหมายครับ' : 'เพื่อตอบคำถามเกี่ยวกับทรัพย์นี้ครับ'}
             </p>
           </div>
           <div className="pt-2 flex flex-col gap-2">
@@ -122,7 +124,7 @@ export default function PropertyInquiryForm({ property }: PropertyInquiryFormPro
               className="py-2.5 px-4 bg-[#06C755] text-white text-xs font-bold rounded-xl shadow-xs flex items-center justify-center space-x-1.5"
             >
               <MessageCircle className="w-4 h-4" />
-              <span>แชท LINE ยืนยันคิวด่วน</span>
+              <span>{formMode === 'booking' ? 'แชท LINE เพื่อนัดชม' : 'สอบถามเพิ่มเติมทาง LINE'}</span>
             </a>
             <button
               onClick={() => setSuccess(false)}
@@ -134,7 +136,13 @@ export default function PropertyInquiryForm({ property }: PropertyInquiryFormPro
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-3.5">
-          {error && <p role="alert" className="rounded-xl bg-red-50 p-2.5 text-xs text-red-700">{error}</p>}
+          {error && (
+            <p role="alert" className="rounded-xl bg-red-50 p-2.5 text-xs text-red-700">
+              {error}{' '}
+              <a href="tel:0816040097" className="font-semibold underline">โทรหาทีมงาน</a>
+              {' · '}<a href="https://lin.ee/NMSe28T3" target="_blank" rel="noreferrer" className="font-semibold underline">LINE</a>
+            </p>
+          )}
           
           {/* Booking Date & Time Fields */}
           {formMode === 'booking' && (

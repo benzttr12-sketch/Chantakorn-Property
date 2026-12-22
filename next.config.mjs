@@ -98,6 +98,7 @@ const nextConfig = {
   env: {
     NEXT_PUBLIC_BASE_PATH: normalizedBasePath,
     NEXT_PUBLIC_STATIC_EXPORT: staticExport ? 'true' : 'false',
+    NEXT_PUBLIC_PREVIEW_CATALOG: !staticExport && process.env.VERCEL_ENV === 'preview' ? 'true' : 'false',
     NEXT_PUBLIC_DATA_BACKEND: process.env.NEXT_PUBLIC_DATA_BACKEND || 'firebase',
     // Cutover (2026-10-25): the property catalog now defaults to Cloudflare
     // D1/R2. A Vercel/dashboard env var still overrides either value, so

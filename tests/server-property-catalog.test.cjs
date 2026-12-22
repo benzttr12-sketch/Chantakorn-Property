@@ -200,3 +200,36 @@ test('invalid JSON, UTF-8 and timeout failures remain visible to the route', asy
   await assert.rejects(api.listPublishedProperties(20), { name: 'TimeoutError' });
   await assert.rejects(api.getPublishedPropertyDocument('listing-one'), { name: 'TimeoutError' });
 });
+
+test('preview forwards public reads only and strips unpublished data and private fields', async () => {
+  const seen = [];
+  const api = load({ env: { VERCEL_ENV: 'preview' }, fetch: async (url, init) => {
+    assertPublicRequest(url, init);
+    const target = new URL(url);
+    seen.push(target);
+    const visible = property('CK-PUBLIC', { internal_notes: 'staff only' });
+    const draft = property('draft', { published: false });
+    if (target.pathname === '/v1/properties/CK-PUBLIC') return Response.json({ data: visible });
+    if (target.pathname === '/v1/properties/draft') return Response.json({ data: draft });
+    return Response.json({ data: [visible, draft, property('removed', { deleted_at: 'yesterday' })], next_cursor: 'next' });
+  } });
+  const page = await api.previewCatalog(new URLSearchParams({ limit: '24', district: 'หาดใหญ่', subdistrict: 'คอหงส์' }));
+  const body = await page.json();
+  assert.equal(page.headers.get('cache-control'), 'private, no-store');
+  assert.equal(seen[0].pathname, '/v1/properties');
+  assert.equal(seen[0].searchParams.get('subdistrict'), 'คอหงส์');
+  assert.equal(body.data.length, 1);
+  assert.equal(body.next_cursor, 'next');
+  assert.equal(body.data[0].internal_notes, undefined);
+  assert.equal(body.data[0].cover_image, origin + '/v1/media/properties/' + mediaId);
+  const listing = await api.previewCatalog(new URLSearchParams({ id: 'CK-PUBLIC' }));
+  assert.equal((await listing.json()).data.id, 'CK-PUBLIC');
+  assert.equal((await api.previewCatalog(new URLSearchParams({ id: 'draft' }))).status, 404);
+  for (const query of ['id=../admin', 'id=x&id=y', 'id=x&limit=10', 'limit=31']) {
+    assert.equal((await api.previewCatalog(new URLSearchParams(query))).status, 400);
+  }
+  assert.equal(seen.length, 3);
+  for (const env of [{}, { VERCEL_ENV: 'production' }, { VERCEL_ENV: 'preview', NEXT_PUBLIC_PROPERTY_STORAGE_BACKEND: 'firebase' }]) {
+    assert.equal((await load({ env }).previewCatalog(new URLSearchParams())).status, 404);
+  }
+});

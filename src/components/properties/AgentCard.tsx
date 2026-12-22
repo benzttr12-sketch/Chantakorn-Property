@@ -44,13 +44,18 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
     }
   };
 
-  const lineTargetUrl = formatLineUrl(agent?.line_id);
+  const phone = agent.phone?.trim() || DEFAULT_AGENT.phone;
+  const phoneHref = 'tel:' + phone.replace(/[^+0-9]/g, '');
+  const lineTargetUrl = formatLineUrl(agent?.line_id?.trim());
   const fbTargetUrl = formatFacebookUrl(agent?.facebook);
   const [error, setError] = useState('');
 
   const handleBookViewing = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!visitorName || !visitorPhone) return;
+    if (!visitorName.trim() || !visitorPhone.trim()) {
+      setError('กรุณากรอกชื่อและเบอร์โทรศัพท์');
+      return;
+    }
     if (submitting) return;
     setSubmitting(true);
     setError('');
@@ -150,9 +155,9 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
         {/* Fast Action Buttons */}
         <div className="grid grid-cols-3 gap-2">
           <a
-            href={`tel:${agent.phone || '0816040097'}`}
+            href={phoneHref}
             className="py-2.5 px-3 bg-navy-950 hover:bg-navy-900 text-white rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 shadow-xs transition-all"
-            title={`โทรหานายหน้า: ${agent.phone}`}
+            title={agent.phone?.trim() ? `โทรหานายหน้า ${phone}` : `โทรหาทีมงาน ${phone}`}
           >
             <Phone className="w-3.5 h-3.5 text-gold-400" />
             <span>โทร</span>
@@ -163,7 +168,7 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
             target="_blank"
             rel="noreferrer"
             className="py-2.5 px-3 bg-[#06C755] hover:bg-[#05b34c] text-white rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 shadow-xs transition-all"
-            title={`ทัก LINE นายหน้า: ${agent.line_id}`}
+            title={agent.line_id?.trim() ? `ทัก LINE ${agent.line_id}` : 'ทัก LINE ทีมงาน'}
           >
             <MessageCircle className="w-3.5 h-3.5 fill-current" />
             <span>LINE</span>
@@ -184,7 +189,7 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
         {/* Detailed Direct Channels of this Agent (แสดงข้อมูลติดต่อเฉพาะของนายหน้า) */}
         <div className="bg-gray-50/90 rounded-xl p-3 border border-gray-200 text-xs space-y-2">
           <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider flex items-center justify-between">
-            <span>ช่องทางติดต่อตรงของนายหน้า</span>
+            <span>ช่องทางติดต่อผู้ดูแลทรัพย์</span>
             <span className="text-[10px] text-emerald-600 font-semibold bg-emerald-50 px-1.5 py-0.5 rounded-sm border border-emerald-200">
               ติดต่อสะดวก
             </span>
@@ -198,10 +203,10 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
                 <span>เบอร์โทร:</span>
               </span>
               <a 
-                href={`tel:${agent.phone || '0816040097'}`}
+                href={phoneHref}
                 className="font-bold hover:text-gold-600 transition-colors"
               >
-                {agent.phone || '081-604-0097'}
+                {phone}
               </a>
             </div>
 
@@ -271,9 +276,10 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
 
       {/* Appointment Scheduler Modal */}
       {scheduleModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-surface-border relative animate-fadeIn">
+        <div className="fixed inset-0 z-[80] overflow-y-auto bg-black/60 backdrop-blur-xs flex items-start justify-center p-4">
+          <div role="dialog" aria-modal="true" aria-label="นัดหมายเข้าชมทรัพย์" className="my-auto bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-surface-border relative animate-fadeIn">
             <button
+              type="button" aria-label="ปิดแบบฟอร์มนัดชม"
               onClick={() => setScheduleModalOpen(false)}
               className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 p-1 rounded-lg"
             >
@@ -292,7 +298,7 @@ export default function AgentCard({ agent = DEFAULT_AGENT, property }: AgentCard
               </div>
             ) : (
               <form onSubmit={handleBookViewing} className="space-y-4">
-                {error && <div role="alert" className="rounded-xl bg-red-50 p-3 text-xs text-red-800">{error} <a href={`tel:${agent.phone}`} className="font-bold underline">โทรหาทีมงาน</a> · <a href="https://lin.ee/NMSe28T3" target="_blank" rel="noreferrer" className="font-bold underline">LINE</a></div>}
+                {error && <div role="alert" className="rounded-xl bg-red-50 p-3 text-xs text-red-800">{error} <a href={phoneHref} className="font-bold underline">โทรหาทีมงาน</a> · <a href="https://lin.ee/NMSe28T3" target="_blank" rel="noreferrer" className="font-bold underline">LINE</a></div>}
                 <div>
                   <div className="text-xs font-bold text-gold-600 uppercase tracking-wider">
                     นัดชมสถานที่จริง

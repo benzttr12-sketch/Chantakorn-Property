@@ -131,3 +131,39 @@ export async function listPublishedProperties(limit: number): Promise<Property[]
   }
   throw new Error('Property catalog exceeded the bounded page count');
 }
+
+/** Read one public page or one published listing from the fixed catalog origin.
+ * Preview deployments have unique domains that aren't registered Worker origins.
+ * Do not relay request headers, credentials, arbitrary URLs or unpublished fields. */
+export async function previewCatalog(params: URLSearchParams): Promise<Response> {
+  if (process.env.VERCEL_ENV !== 'preview' || !cloudflareCatalog()) {
+    return Response.json({ error: 'Not found' }, { status: 404 });
+  }
+  const id = params.get('id');
+  const limit = Number(params.get('limit') ?? 12);
+  if ((id !== null && (params.size !== 1 || !/^[\p{L}\p{N}_-]{1,120}$/u.test(id))) ||
+      !Number.isInteger(limit) || limit < 1 || limit > 30 || params.toString().length > 12000) {
+    return Response.json({ error: 'Invalid request' }, { status: 400 });
+  }
+
+  const path = id ? '/v1/properties/' + encodeURIComponent(id) : '/v1/properties?' + params.toString();
+  const response = await publicRequest(path, AbortSignal.timeout(10000));
+  if (response.status === 404 || response.status === 400) {
+    await response.body?.cancel();
+    return Response.json({ error: response.status === 404 ? 'Property not found' : 'Invalid request' }, { status: response.status });
+  }
+  const body = await boundedJson(response);
+  const options = { headers: { 'Cache-Control': 'private, no-store' } };
+  if (id) {
+    const data = publishedCloudflareRow(body.data);
+    if (!data) return Response.json({ error: 'Property not found' }, { status: 404 });
+    return Response.json({ data }, options);
+  }
+  const cursor = body.next_cursor;
+  if (!Array.isArray(body.data) || body.data.length > limit ||
+      (cursor !== null && (typeof cursor !== 'string' || !cursor || cursor.length > 512))) {
+    throw new Error('Invalid property catalog page');
+  }
+  const data = body.data.map(publishedCloudflareRow).filter(Boolean);
+  return Response.json({ data, next_cursor: cursor }, options);
+}
