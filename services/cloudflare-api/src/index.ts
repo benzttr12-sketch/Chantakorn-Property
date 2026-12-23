@@ -119,7 +119,7 @@ app.get('/v1/properties', async c => {
     const last = visible.at(-1);
     const [media, assignedAgents] = await Promise.all([mediaForRows(db, visible), agentsForRows(db, visible, true)]);
     return {
-      data: visible.map(row => toEditorProperty(row, media.get(row.id) || [], false, assignedAgents.get(row.agentId || ''))),
+      data: visible.map(row => toEditorProperty(row, media.get(row.id) || [], false, assignedAgents.get(row.agentId || ''), { includeFengShui: false })),
       next_cursor: hasMore && last ? catalogCursor(last, f.sortBy) : null,
     };
   });

@@ -33,7 +33,14 @@ const jsonObject = (value: string | null): Record<string, unknown> | undefined =
     return item && typeof item === 'object' && !Array.isArray(item) ? item as Record<string, unknown> : undefined;
   } catch { return undefined; }
 };
-export function toEditorProperty(row: DbProperty, files: MediaRecord[], includePrivate: boolean, agent?: CatalogAgent) {
+export function toEditorProperty(
+  row: DbProperty,
+  files: MediaRecord[],
+  includePrivate: boolean,
+  agent?: CatalogAgent,
+  options: { includeFengShui?: boolean } = {},
+) {
+  const includeFengShui = options.includeFengShui ?? true;
   const images = files.sort((a, b) => a.sortOrder - b.sortOrder).map(x => publicMediaPath(x.id));
   const fields = {
     id: row.id, code: row.code, title: row.title, slug: row.slug, description: row.description,
@@ -42,7 +49,8 @@ export function toEditorProperty(row: DbProperty, files: MediaRecord[], includeP
     address: row.address || '', latitude: row.latitude ?? 0, longitude: row.longitude ?? 0,
     coordinates_available: row.latitude != null && row.longitude != null &&
       (row.latitude !== 0 || row.longitude !== 0),
-    facing_direction: row.facingDirection || undefined, feng_shui: jsonObject(row.fengShuiJson),
+    facing_direction: row.facingDirection || undefined,
+    ...(includeFengShui ? { feng_shui: jsonObject(row.fengShuiJson) } : {}),
     bedrooms: row.bedrooms, bathrooms: row.bathrooms, parking: row.parking,
     land_size: row.landSize, usable_area: row.usableArea, year_built: row.yearBuilt ?? undefined,
     furniture: row.furniture, features: jsonList(row.featuresJson),
