@@ -5,8 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 
-function load({ backend = 'firebase', configured = true, rows = [], profiles = [] } = {}) {
-  const state = { rows, profiles, readError: null, writeError: null, writeWait: null, writes: [], events: [], storage: new Map(), storageError: null };
+function load({ backend = 'firebase', cloudflare = false, configured = true, rows = [], profiles = [] } = {}) {
+  const state = { rows, profiles, readError: null, writeError: null, writeWait: null, writes: [], events: [], storage: new Map(), storageError: null, cloudflareReads: 0 };
   const cache = new Map();
   const context = vm.createContext({ console, Event,
     CustomEvent: class extends Event { constructor(name, options) { super(name); this.detail = options?.detail; } },
@@ -25,6 +25,23 @@ function load({ backend = 'firebase', configured = true, rows = [], profiles = [
     async setDoc(reference, value) { state.writes.push({ action: 'save', reference, value }); if (state.writeWait) await state.writeWait; if (state.writeError) throw state.writeError; },
     async deleteDoc(reference) { state.writes.push({ action: 'delete', reference }); if (state.writeError) throw state.writeError; },
   };
+  const cloudflareAgents = {
+    async cloudflareListPublicAgents() {
+      state.cloudflareReads += 1;
+      if (state.readError) throw state.readError;
+      return JSON.parse(JSON.stringify(state.rows));
+    },
+    async cloudflareSaveAgent(value) {
+      state.writes.push({ action: 'cf-save', value: JSON.parse(JSON.stringify(value)) });
+      if (state.writeWait) await state.writeWait;
+      if (state.writeError) throw state.writeError;
+      return JSON.parse(JSON.stringify(value));
+    },
+    async cloudflareDeleteAgent(id) {
+      state.writes.push({ action: 'cf-delete', id });
+      if (state.writeError) throw state.writeError;
+    },
+  };
   function moduleAt(relative) {
     if (cache.has(relative)) return cache.get(relative);
     const module = { exports: {} };
@@ -32,8 +49,9 @@ function load({ backend = 'firebase', configured = true, rows = [], profiles = [
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText;
     function requireModule(name) {
-      if (name === '@/lib/backend') return { dataBackend: backend };
+      if (name === '@/lib/backend') return { dataBackend: backend, useCloudflareAgentBackend: cloudflare };
       if (name === '@/lib/firebase/client') return { db: configured ? {} : null };
+      if (name === '@/lib/cloudflare-agents') return cloudflareAgents;
       if (name === 'firebase/firestore') return firestore;
       if (name === '@/data/sample-properties') return { SAMPLE_PROPERTIES: [] };
       if (name === '@/lib/store/agents-store') return moduleAt('lib/store/agents-store.ts');
@@ -174,4 +192,29 @@ test('an existing compressed uploaded avatar can be promoted without being repla
   const result = await store.updateAgent(agent.id, { ...agent, photo_url: uploaded });
   assert.equal(result[0].photo_url, uploaded);
   assert.equal(state.writes[0].value.photo_url, uploaded);
+});
+
+test('Cloudflare D1 agents work without Firestore configuration and persist updates/deletes via Cloudflare API', async () => {
+  const { store, state } = load({ cloudflare: true, configured: false, rows: [{ ...agent, closedDeals: 12 }] });
+  const loaded = await store.fetchAgents();
+  assert.equal(state.cloudflareReads, 1);
+  assert.equal(loaded[0].closedDeals, 12);
+
+  const saved = await store.updateAgent(agent.id, { specialty: 'ที่ดินหาดใหญ่' });
+  assert.equal(saved[0].specialty, 'ที่ดินหาดใหญ่');
+  assert.equal(saved[0].closedDeals, 12);
+  assert.equal(state.writes[0].action, 'cf-save');
+
+  state.writeError = Error('Admin permission denied');
+  await assert.rejects(store.updateAgent(agent.id, { name: 'Should fail' }), /Admin permission denied/);
+  assert.equal(store.getAgents()[0].name, agent.name);
+
+  state.writeError = null;
+  const remaining = await store.deleteAgent(agent.id);
+  assert.deepEqual(plain(remaining), []);
+  assert.equal(state.writes.at(-1).action, 'cf-delete');
+
+  state.readError = Error('Cloudflare API unavailable');
+  await assert.rejects(store.fetchAgents(), /Cloudflare API unavailable/);
+  assert.equal(state.storage.size, 0);
 });

@@ -54,7 +54,8 @@ These commands touch Cloudflare resources, so they are **not executed by CI**. K
 - `GET /health` — confirms Worker code loaded; intentionally does **not** certify DB/R2 reachability.
 - `GET /v1/properties` — published-only allowlisted fields, keyset cursor, maximum 30 results, filters for type/status/province/district/price. Invalid/duplicated query parameters give 400.
 - `GET /v1/properties/:identifier` — published property by new property code or slug; no draft, private notes, client contacts or sample fallback. Unknown legacy IDs return 404.
-- `GET /v1/admin/agents` — protected, paginated canonical D1 agent identities for the catalog editor. Deploy the Worker endpoint before a frontend build that requests it; its presence in the repository does not confirm it is deployed. Featured-agent profiles on the public website remain managed in Firestore.
+- `GET /v1/agents` — public, paginated D1 advisor profiles (`is_public=1`) with allowlisted marketing fields and edge catalog caching invalidated by D1 triggers.
+- `GET /v1/admin/agents`, `PUT /v1/admin/agents/:id`, `DELETE /v1/admin/agents/:id` — protected canonical D1 agent endpoints (staff reads for the catalog picker; ADMIN-only audited writes gated by `PROPERTY_WRITES_ENABLED=true` and `ALLOWED_ORIGIN`). Deploy migrations through `0009_agent_profile_fields.sql` and the updated Worker before deploying a frontend build with `NEXT_PUBLIC_AGENT_STORAGE_BACKEND=cloudflare`.
 
 Public and Admin property list/detail payloads resolve assigned contacts from canonical D1 `agents` records. Public responses include those contacts only when `is_public=1`; staff can inspect an assigned hidden agent. This projection does not expose profile UIDs, authorization roles or internal visibility flags.
 
@@ -77,9 +78,9 @@ The isolated Worker has a committed `package-lock.json`, with dependency checks 
 
 ## Migration scope and rollout
 
-Catalog CRUD, auth, media and pagination are implemented. For the canonical-agent projection, apply D1 migrations through `0008_catalog_agent_generation.sql`, deploy the updated Worker, deploy the dependent frontend, then run smoke and authenticated staging flow checks. Migration 0008 invalidates catalog caches when agents change; the Worker also bumps the payload namespace to `public-catalog-v3`. This is the required rollout order, not a claim that the new code is deployed. Use an isolated staging Worker for authenticated write/role-revocation tests; a public smoke check cannot exercise those paths.
+Catalog and featured-agent CRUD, auth, media and pagination are implemented. Apply D1 migrations through `0009_agent_profile_fields.sql`, deploy the updated Worker, deploy the dependent frontend, then run smoke and authenticated staging flow checks. Migration 0008 invalidates catalog and public agent caches atomically when agents change; migration 0009 adds extended featured-agent profile columns and the public pagination index. This is the required rollout order, not a claim that the new code is deployed. Use an isolated staging Worker for authenticated write/role-revocation tests; a public smoke check cannot exercise those paths.
 
-The catalog migration retains Firebase Auth and Firestore customer intake, LINE follower/settings data, featured-agent profiles and work jobs. D1 tables for those resources do not mean their workflows are migrated. Before rollback, pause catalog writes, back up and reconcile changes made in D1/R2 since cutover, then choose one write authority before changing configuration. Simply switching the frontend to Firestore would omit newer D1/R2 data. Keep Firestore and Firebase Auth in use for the remaining workflows.
+The catalog migration retains Firebase Auth and Firestore customer intake, LINE follower/settings data and work jobs. D1 tables for those resources do not mean their workflows are migrated. Before rollback, pause catalog/agent writes, back up and reconcile changes made in D1/R2 since cutover, then choose one write authority before changing configuration (`NEXT_PUBLIC_PROPERTY_STORAGE_BACKEND=firebase` / `NEXT_PUBLIC_AGENT_STORAGE_BACKEND=firebase`). Simply switching the frontend to Firestore would omit newer D1/R2 data. Keep Firestore and Firebase Auth in use for the remaining workflows.
 
 ## Authentication bridge
 
