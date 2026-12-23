@@ -1,5 +1,6 @@
 'use client';
 
+import 'leaflet/dist/leaflet.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LayerGroup, Map as LeafletMap, Marker, TileLayer } from 'leaflet';
 import { Check, Layers, LocateFixed, MapPin, Maximize2, Minimize2, Navigation, Pencil, RefreshCw, Undo2, X } from 'lucide-react';

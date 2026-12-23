@@ -31,6 +31,66 @@ function readState(data: unknown, exists: boolean): PortfolioState {
   return state;
 }
 
+const PUBLIC_CACHE_TTL_MS = 60_000;
+const STALE_IF_ERROR_TTL_MS = 30 * 60_000;
+const FAILURE_COOLDOWN_MS = 15_000;
+const READ_TIMEOUT_MS = 2_500;
+let cachedPublicState: { state: PortfolioState; freshUntil: number; staleUntil: number } | null = null;
+let publicReadInFlight: Promise<PortfolioState> | null = null;
+let failureCooldownUntil = 0;
+
+function recordCachedPublicState(state: PortfolioState) {
+  const now = Date.now();
+  cachedPublicState = {
+    state,
+    freshUntil: now + PUBLIC_CACHE_TTL_MS,
+    staleUntil: now + STALE_IF_ERROR_TTL_MS,
+  };
+  failureCooldownUntil = 0;
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Portfolio read timeout')), ms);
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+async function readPublicPortfolioState(): Promise<PortfolioState> {
+  const now = Date.now();
+  if (cachedPublicState && cachedPublicState.freshUntil > now) {
+    return cachedPublicState.state;
+  }
+  if (failureCooldownUntil > now) {
+    if (cachedPublicState && cachedPublicState.staleUntil > now) return cachedPublicState.state;
+    throw new Error('Portfolio datastore temporarily unavailable');
+  }
+  if (publicReadInFlight) return publicReadInFlight;
+  const pending = (async () => {
+    const doc = await withTimeout(portfolioDocument(serverFirestore()).get(), READ_TIMEOUT_MS);
+    const state = readState(doc.data(), doc.exists);
+    recordCachedPublicState(state);
+    return state;
+  })();
+  publicReadInFlight = pending;
+  try {
+    return await pending;
+  } catch (error) {
+    failureCooldownUntil = Date.now() + FAILURE_COOLDOWN_MS;
+    if (cachedPublicState && cachedPublicState.staleUntil > Date.now()) {
+      return cachedPublicState.state;
+    }
+    throw error;
+  } finally {
+    if (publicReadInFlight === pending) publicReadInFlight = null;
+  }
+}
+
 export async function GET(req: Request) {
   const admin = new URL(req.url).searchParams.get('admin') === '1';
   if (admin) {
@@ -41,8 +101,12 @@ export async function GET(req: Request) {
   try {
     let state = INITIAL_PORTFOLIO;
     if (persistent) {
-      const doc = await portfolioDocument(serverFirestore()).get();
-      state = readState(doc.data(), doc.exists);
+      if (admin) {
+        const doc = await withTimeout(portfolioDocument(serverFirestore()).get(), READ_TIMEOUT_MS);
+        state = readState(doc.data(), doc.exists);
+      } else {
+        state = await readPublicPortfolioState();
+      }
     }
     return reply(admin ? { ...state, readOnly: !persistent } : { items: publishedPortfolio(state) });
   } catch {
@@ -74,7 +138,11 @@ export async function PUT(req: Request) {
       transaction.set(doc, saved);
       return saved;
     });
-    return result ? reply(result) : reply({ error: 'มีการแก้ไขจากอีกหน้าต่าง กรุณาโหลดข้อมูลล่าสุดก่อนบันทึก' }, 409);
+    if (result) {
+      recordCachedPublicState(result);
+      return reply(result);
+    }
+    return reply({ error: 'มีการแก้ไขจากอีกหน้าต่าง กรุณาโหลดข้อมูลล่าสุดก่อนบันทึก' }, 409);
   } catch {
     console.error('Portfolio save failed');
     return reply({ error: 'บันทึกผลงานไม่สำเร็จ' }, 503);

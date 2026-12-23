@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { 
   SlidersHorizontal, 
@@ -14,11 +15,17 @@ import {
 } from 'lucide-react';
 import PropertyCard from '@/components/properties/PropertyCard';
 import PropertyFilterPanel from '@/components/properties/PropertyFilterPanel';
-import GooglePropertyMap from '@/components/properties/GooglePropertyMap';
-import { Property, PropertyFilters, PropertyType, PropertyStatus } from '@/lib/types';
+import { Property, PropertyFilters, PropertyType } from '@/lib/types';
 import { fetchPropertyPage } from '@/lib/store/properties-store';
 import { useCloudflarePropertyBackend } from '@/lib/backend';
 import { LayoutGrid, Columns2, MapPin as MapPinIcon } from 'lucide-react';
+
+const GooglePropertyMap = dynamic(() => import('@/components/properties/GooglePropertyMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="h-full w-full min-h-[320px] rounded-2xl bg-slate-100 animate-pulse border border-slate-200" aria-hidden="true" />
+  ),
+});
 
 function filtersFromQuery(query: string): PropertyFilters {
   const params = new URLSearchParams(query);
@@ -70,6 +77,16 @@ function PropertiesContent() {
   const [viewMode, setViewMode] = useState<ViewMode>('split');
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [mobileViewMode, setMobileViewMode] = useState<'list' | 'map'>('list');
+  const [isDesktopViewport, setIsDesktopViewport] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const sync = () => setIsDesktopViewport(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   const filterKey = JSON.stringify(filters);
   const [navigation, setNavigation] = useState<{ key: string; cursors: (string | null)[]; index: number }>({ key: '', cursors: [null], index: 0 });
@@ -79,10 +96,14 @@ function PropertiesContent() {
   const requestKey = JSON.stringify([filterKey, cursor]);
   const [pageResult, setPageResult] = useState<{ key: string; next: string | null }>({ key: '', next: null });
   const nextCursor = pageResult.key === requestKey ? pageResult.next : null;
+  const prevSearchQueryRef = useRef(filters.searchQuery);
 
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
+    const searchChanged = prevSearchQueryRef.current !== filters.searchQuery;
+    prevSearchQueryRef.current = filters.searchQuery;
+    const delayMs = useCloudflarePropertyBackend && searchChanged ? 300 : 0;
     setLoading(true);
     setError('');
     setProperties([]);
@@ -101,7 +122,7 @@ function PropertiesContent() {
           setPageResult({ key: requestKey, next: null });
         }
       } finally { if (active) setLoading(false); }
-    }, useCloudflarePropertyBackend ? 300 : 0);
+    }, delayMs);
     return () => { active = false; clearTimeout(timer); controller.abort(); };
   }, [filters, cursor, requestKey]);
 
@@ -625,8 +646,8 @@ function PropertiesContent() {
               )}
             </section>
 
-            {/* PANE 3: RIGHT INTERACTIVE GOOGLE MAP (Visible in Split Mode) */}
-            {viewMode === 'split' && (
+            {/* PANE 3: RIGHT INTERACTIVE GOOGLE MAP (Visible in Split Mode on Desktop) */}
+            {viewMode === 'split' && isDesktopViewport && (
               <aside className="hidden lg:block lg:col-span-4 xl:col-span-4">
                 <div className="sticky top-20 h-[calc(100vh-120px)] min-h-[580px]">
                   <GooglePropertyMap
@@ -687,9 +708,9 @@ function PropertiesContent() {
 
 export default function PropertiesPage() {
   return (
-    <Suspense fallback={<div className="p-12 text-center text-navy-900 font-bold">กำลังโหลดข้อมูลการค้นหา...</div>}>
+    <React.Suspense fallback={<div className="p-12 text-center text-navy-900 font-bold">กำลังโหลดข้อมูลการค้นหา...</div>}>
       <PropertiesContent />
-    </Suspense>
+    </React.Suspense>
   );
 }
 

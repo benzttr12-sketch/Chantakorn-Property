@@ -175,3 +175,17 @@ test('the first save starts at revision zero and later saves cannot overwrite a 
   const publicRead = await api.GET(request());
   assert.deepEqual(await publicRead.json(), { items: [] });
 });
+
+test('repeated public portfolio reads reuse in-memory cache while admin reads remain live', async () => {
+  const { api, storage } = fixture();
+  const [first, second] = await Promise.all([api.GET(request()), api.GET(request())]);
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  assert.equal(storage.calls, 1);
+  const third = await api.GET(request());
+  assert.equal(third.status, 200);
+  assert.equal(storage.calls, 1);
+  const adminRead = await api.GET(request({ admin: true, token: 'admin' }));
+  assert.equal(adminRead.status, 200);
+  assert.equal(storage.calls, 2);
+});

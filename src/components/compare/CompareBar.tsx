@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
-import { Scale, X, ArrowRight, Trash2 } from 'lucide-react';
+import { Scale, ArrowRight, Trash2 } from 'lucide-react';
 import { Property } from '@/lib/types';
 import { 
   getCompareIds, 
@@ -11,8 +12,8 @@ import {
   getCompareProperties 
 } from '@/lib/store/compare-store';
 import { fetchProperties } from '@/lib/store/properties-store';
-import { formatPrice } from '@/lib/utils';
-import CompareModal from './CompareModal';
+
+const CompareModal = dynamic(() => import('./CompareModal'), { ssr: false });
 
 export default function CompareBar() {
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -22,11 +23,6 @@ export default function CompareBar() {
   useEffect(() => {
     // Initial sync
     setCompareIds(getCompareIds());
-
-    // Load properties to resolve details
-    fetchProperties().then((data) => {
-      setAllProperties(data);
-    }).catch(() => {});
 
     // Listen to updates
     const handleUpdate = () => {
@@ -41,6 +37,15 @@ export default function CompareBar() {
       window.removeEventListener('storage', handleUpdate);
     };
   }, []);
+
+  useEffect(() => {
+    if (compareIds.length === 0 || allProperties.length > 0) return;
+    let active = true;
+    fetchProperties().then((data) => {
+      if (active) setAllProperties(data);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [compareIds.length, allProperties.length]);
 
   const selectedProperties = getCompareProperties(allProperties);
 
@@ -112,16 +117,18 @@ export default function CompareBar() {
         </div>
       </div>
 
-      <CompareModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        properties={selectedProperties}
-        onRemove={(id) => toggleCompareId(id)}
-        onClear={() => {
-          clearCompareList();
-          setIsModalOpen(false);
-        }}
-      />
+      {isModalOpen && (
+        <CompareModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          properties={selectedProperties}
+          onRemove={(id) => toggleCompareId(id)}
+          onClear={() => {
+            clearCompareList();
+            setIsModalOpen(false);
+          }}
+        />
+      )}
     </>
   );
 }
