@@ -51,6 +51,7 @@ interface GooglePropertyMapProps {
   onDistrictSelect?: (district: string) => void;
   className?: string;
   showDistrictPills?: boolean;
+  deferUntilVisible?: boolean;
 }
 
 // Inner Controller to pan/zoom when selectedProperty or focusDistrict changes
@@ -98,16 +99,39 @@ export default function GooglePropertyMap({
   onDistrictSelect,
   className = '',
   showDistrictPills = true,
+  deferUntilVisible = false,
 }: GooglePropertyMapProps) {
   const [activePopupProperty, setActivePopupProperty] = useState<Property | null>(null);
   const [hoveredPropertyId, setHoveredPropertyId] = useState<string | null>(null);
   const [targetCenter, setTargetCenter] = useState<{ lat: number; lng: number; zoom?: number } | null>(null);
   const [selectedDistrictName, setSelectedDistrictName] = useState<string>('');
   const [mapType, setMapType] = useState<'roadmap' | 'satellite' | 'hybrid'>('roadmap');
+  const [containerEl, setContainerEl] = useState<HTMLDivElement | null>(null);
+  const [mapActivated, setMapActivated] = useState(!deferUntilVisible);
 
   // Fallback state if Google Maps Web JS is slow or blocked in preview
   const [hasGoogleMapsError, setHasGoogleMapsError] = useState(false);
   const mapsApiKey = GOOGLE_MAPS_API_KEY || '';
+
+  useEffect(() => {
+    if (mapActivated || !deferUntilVisible) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setMapActivated(true);
+      return;
+    }
+    if (!containerEl) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setMapActivated(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '400px 0px' },
+    );
+    observer.observe(containerEl);
+    return () => observer.disconnect();
+  }, [containerEl, deferUntilVisible, mapActivated]);
 
   // Google Maps JS calls this global hook when the key is missing permissions/invalid.
   useEffect(() => {
@@ -199,6 +223,7 @@ export default function GooglePropertyMap({
 
   return (
     <div
+      ref={deferUntilVisible ? setContainerEl : undefined}
       className={`relative w-full rounded-2xl overflow-hidden border border-surface-border shadow-md bg-navy-950 flex flex-col transition-all duration-300 ${
         isFullScreen ? 'h-[calc(100vh-140px)]' : 'h-full'
       } ${className}`}
@@ -275,8 +300,12 @@ export default function GooglePropertyMap({
         </div>
       )}
 
-      {/* Main Google Maps Engine (skip entirely when no API key is configured) */}
-      {!hasGoogleMapsError && mapsApiKey ? (
+      {/* Main Google Maps Engine (skip entirely when no API key is configured or while deferred below fold) */}
+      {!mapActivated ? (
+        <div className="flex h-full w-full items-center justify-center bg-navy-950 text-xs font-semibold text-gold-300/80" aria-hidden="true">
+          กำลังเตรียมแผนที่...
+        </div>
+      ) : !hasGoogleMapsError && mapsApiKey ? (
         <APIProvider 
           apiKey={GOOGLE_MAPS_API_KEY}
           onError={() => setHasGoogleMapsError(true)}

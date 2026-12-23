@@ -17,9 +17,9 @@ The staging record dated 24 October 2026 described Worker `chantakorn-property-a
 | Public catalog | Published-only fields, detail lookup, search and keyset pagination | Verify deployed catalog, detail, CORS on both website origins and media delivery |
 | Media uploads | Sessions, quotas, rate limits and PNG/baseline JPEG validation | Confirm bindings, flags and real browser uploads in staging |
 | Media deletion | D1 metadata deleted first, R2 best-effort cleanup | Monitor failures and scheduled orphan sweep |
-| Catalog cache | Generation invalidation for properties, media and agents; namespace `public-catalog-v3`; private/Admin data excluded | Apply migration 0008 before deploying the updated Worker; confirm opt-in flag, query costs and load behavior |
+| Catalog cache | Generation invalidation for properties, media and agents; namespace `public-catalog-v4`; private/Admin data excluded | Apply migration 0009 before deploying the updated Worker; confirm opt-in flag, query costs and load behavior |
 | Admin pagination | Native filtered queries and revision-aware editor | CSV export contains loaded rows only |
-| Catalog agents | Protected canonical D1 identities for editor selection; list/detail contact hydration; public contacts honor `is_public=1` | Deploy/check `/v1/admin/agents` and agent-aware catalog responses before dependent frontend builds; featured-agent profiles remain in Firestore |
+| Catalog agents | Protected canonical D1 identities for editor selection; list/detail contact hydration; public featured agents (`GET /v1/agents`) and admin profile writes (`PUT/DELETE /v1/admin/agents/:id`) honoring `is_public=1` | Apply migration 0009 and deploy Worker before merging frontend builds defaulting `NEXT_PUBLIC_AGENT_STORAGE_BACKEND=cloudflare` |
 
 PNG and baseline JPEG are fully decoded before R2 storage. Interlaced PNG, progressive/arithmetic/multi-scan/restart JPEG and WebP uploads are rejected; the browser compressor emits metadata-free JPEG. Direct camera uploads may need client re-encoding.
 

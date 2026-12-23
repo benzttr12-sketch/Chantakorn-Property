@@ -1,5 +1,6 @@
 'use client';
 
+import 'leaflet/dist/leaflet.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LayerGroup, Map as LeafletMap, Marker, TileLayer } from 'leaflet';
 import { Check, Layers, LocateFixed, MapPin, Maximize2, Minimize2, Navigation, Pencil, RefreshCw, Undo2, X } from 'lucide-react';
@@ -169,12 +170,27 @@ export default function ParcelLocationMap({
         if (!cancelled) setInitError('เปิดแผนที่ไม่สำเร็จ กรุณาลองโหลดแผนที่ใหม่');
       }
     };
-    void initialize();
+    let intersectionObserver: IntersectionObserver | undefined;
+    if (!editable && typeof IntersectionObserver !== 'undefined' && shellRef.current) {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((entry) => entry.isIntersecting)) return;
+          intersectionObserver?.disconnect();
+          intersectionObserver = undefined;
+          if (!cancelled) void initialize();
+        },
+        { rootMargin: '400px 0px' },
+      );
+      intersectionObserver.observe(shellRef.current);
+    } else {
+      void initialize();
+    }
     return () => {
       cancelled = true;
       activeRef.current = false;
       locationRequestGenerationRef.current += 1;
       drawingRef.current = false;
+      intersectionObserver?.disconnect();
       resizeObserver?.disconnect();
       mapRef.current?.remove();
       mapRef.current = null;
@@ -185,7 +201,7 @@ export default function ParcelLocationMap({
       tilesRef.current = null;
       leafletRef.current = null;
     };
-  }, [reload, invalidateLocationRequest, resetDrawing]);
+  }, [reload, editable, invalidateLocationRequest, resetDrawing]);
 
   useEffect(() => {
     const map = mapRef.current;

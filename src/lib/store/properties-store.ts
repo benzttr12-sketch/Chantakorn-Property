@@ -1,7 +1,6 @@
 'use client';
 
 import { Property, PropertyFilters, Inquiry, UserProfile } from '@/lib/types';
-import { SAMPLE_PROPERTIES } from '@/data/sample-properties';
 import { formatPropertyCode } from '@/lib/format-code';
 import { db } from '@/lib/firebase/client';
 import { dataBackend, useCloudflarePropertyBackend } from '@/lib/backend';
@@ -88,8 +87,15 @@ function requireStaffBackend() {
   requireConnection();
 }
 
+function defaultSampleProperties(): Property[] {
+  if ((process.env.NEXT_PUBLIC_DATA_BACKEND || 'firebase') === 'local') {
+    return (require('@/data/sample-properties') as typeof import('@/data/sample-properties')).SAMPLE_PROPERTIES;
+  }
+  return [];
+}
+
 export function getLocalProperties(): Property[] {
-  return readArray(STORAGE_KEY_PROPERTIES, SAMPLE_PROPERTIES, isProperty);
+  return readArray(STORAGE_KEY_PROPERTIES, defaultSampleProperties(), isProperty);
 }
 
 export function saveLocalProperties(properties: Property[]) {
@@ -169,10 +175,40 @@ function filterProperties(properties: Property[], filters?: PropertyFilters): Pr
   });
 }
 
+const PUBLIC_CATALOG_CACHE_TTL_MS = 30_000;
+let publicCatalogCache: { rows: Property[]; expiresAt: number } | null = null;
+let publicCatalogInFlight: Promise<Property[]> | null = null;
+
+function invalidatePublicCatalogCache() {
+  publicCatalogCache = null;
+  publicCatalogInFlight = null;
+}
+
 async function loadProperties(includeUnpublished: boolean): Promise<Property[]> {
   if (useCloudflarePropertyBackend) {
+    if (!includeUnpublished) {
+      const now = Date.now();
+      if (publicCatalogCache && publicCatalogCache.expiresAt > now) {
+        return publicCatalogCache.rows.map(row => ({ ...row }));
+      }
+      if (publicCatalogInFlight) {
+        return (await publicCatalogInFlight).map(row => ({ ...row }));
+      }
+      const pending = (async () => {
+        const { cloudflareListProperties } = await import('@/lib/cloudflare-properties');
+        const rows = (await cloudflareListProperties(false)).map(rowToProperty);
+        publicCatalogCache = { rows, expiresAt: Date.now() + PUBLIC_CATALOG_CACHE_TTL_MS };
+        return rows;
+      })();
+      publicCatalogInFlight = pending;
+      try {
+        return (await pending).map(row => ({ ...row }));
+      } finally {
+        if (publicCatalogInFlight === pending) publicCatalogInFlight = null;
+      }
+    }
     const { cloudflareListProperties } = await import('@/lib/cloudflare-properties');
-    return (await cloudflareListProperties(includeUnpublished)).map(rowToProperty);
+    return (await cloudflareListProperties(true)).map(rowToProperty);
   }
   requireConnection();
   const firestore: Firestore | null = db;
@@ -206,6 +242,47 @@ export async function fetchPropertyPage(filters: PropertyFilters, cursor: string
     return { ...page, data: page.data.map(rowToProperty) };
   }
   return { data: await fetchProperties(filters), nextCursor: null as string | null };
+}
+
+/** Lightweight related-listings query: uses warm cache when present, otherwise one bounded page. */
+export async function fetchRelatedProperties(current: Property, limit = 4): Promise<Property[]> {
+  const pickRelated = (rows: Property[]) =>
+    rows
+      .filter(p => p.id !== current.id && (p.district === current.district || p.property_type === current.property_type))
+      .slice(0, limit);
+
+  if (useCloudflarePropertyBackend) {
+    if (publicCatalogCache && publicCatalogCache.expiresAt > Date.now()) {
+      return pickRelated(publicCatalogCache.rows).map(row => ({ ...row }));
+    }
+    const byType = await fetchPropertyPage({
+      type: current.property_type,
+      status: 'all',
+      features: [],
+      sortBy: 'newest',
+    });
+    const picked = byType.data.filter(p => p.id !== current.id);
+    if (picked.length >= limit || !current.district) {
+      return picked.slice(0, limit);
+    }
+    const byDistrict = await fetchPropertyPage({
+      type: 'all',
+      status: 'all',
+      district: current.district,
+      features: [],
+      sortBy: 'newest',
+    });
+    const seen = new Set<string>([current.id, ...picked.map(p => p.id)]);
+    for (const item of byDistrict.data) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        picked.push(item);
+        if (picked.length >= limit) break;
+      }
+    }
+    return picked.slice(0, limit);
+  }
+  return pickRelated(await fetchProperties());
 }
 
 export async function fetchAdminProperties(filters?: PropertyFilters): Promise<Property[]> {
@@ -332,7 +409,9 @@ export async function createProperty(property: Omit<Property, 'id' | 'created_at
   requireStaffBackend();
   if (useCloudflarePropertyBackend) {
     const { cloudflareCreateProperty } = await import('@/lib/cloudflare-properties');
-    return cloudflareCreateProperty(property);
+    const created = await cloudflareCreateProperty(property);
+    invalidatePublicCatalogCache();
+    return created;
   }
   const firestore: Firestore | null = db;
   if (dataBackend === 'firebase' && firestore) {
@@ -385,7 +464,9 @@ export async function updateProperty(id: string, updates: Partial<Property>, exp
   requireStaffBackend();
   if (useCloudflarePropertyBackend) {
     const { cloudflareUpdateProperty } = await import('@/lib/cloudflare-properties');
-    return cloudflareUpdateProperty(id, updates, expectedUpdatedAt);
+    const updated = await cloudflareUpdateProperty(id, updates, expectedUpdatedAt);
+    invalidatePublicCatalogCache();
+    return updated;
   }
   const { id: ignoredId, created_at: ignoredCreated, images, agent, ...fields } = updates;
   const changes = { ...fields, updated_at: new Date().toISOString() };
@@ -437,7 +518,9 @@ export async function deleteProperty(id: string, expectedUpdatedAt?: string): Pr
   requireStaffBackend();
   if (useCloudflarePropertyBackend) {
     const { cloudflareDeleteProperty } = await import('@/lib/cloudflare-properties');
-    return cloudflareDeleteProperty(id, expectedUpdatedAt);
+    const deleted = await cloudflareDeleteProperty(id, expectedUpdatedAt);
+    invalidatePublicCatalogCache();
+    return deleted;
   }
   const firestore: Firestore | null = db;
   if (dataBackend === 'firebase' && firestore) {

@@ -28,7 +28,7 @@ export default function PropertyCard({
   landSize,
   usableArea,
   featured = false,
-  imagePriority = featured,
+  imagePriority = false,
   video_url,
   slug,
   facingDirection,

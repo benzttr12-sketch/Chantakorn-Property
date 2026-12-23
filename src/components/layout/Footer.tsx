@@ -228,14 +228,14 @@ export default function Footer() {
               </li>
               <li className="flex items-center space-x-2.5">
                 <Mail className="w-4 h-4 text-[#d6b77b] shrink-0" />
-                <a href="mailto:contact@chantakornproperty.com" className="min-w-0 text-xs wrap-anywhere hover:text-[#d6b77b]">
-                  contact@chantakornproperty.com
+                <a href="mailto:contact@chantakornproperty.com" className="min-w-0 text-xs hover:text-[#d6b77b]">
+                  contact@<wbr />chantakornproperty.com
                 </a>
               </li>
               <li className="flex items-center space-x-2.5">
                 <Clock className="w-4 h-4 text-[#d6b77b] shrink-0" />
                 <span className="text-gray-400 text-xs">
-                  เปิดทำการ: ทุกวัน 08:30 – 18:00 น.
+                  เปิดทำการ: <span className="whitespace-nowrap">ทุกวัน 08:30 – 18:00 น.</span>
                 </span>
               </li>
             </ul>
