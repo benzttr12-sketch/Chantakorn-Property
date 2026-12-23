@@ -160,31 +160,31 @@ export default function SmartDescriptionGeneratorModal({
   const tones: { id: ToneType; label: string; icon: any; desc: string; badge: string }[] = [
     {
       id: 'high_converting',
-      label: 'เน้นปิดการขาย (High-Converting)',
+      label: 'กระชับ เน้นปิดการขาย',
       icon: Flame,
-      desc: 'กระตุ้นการตัดสินใจ ชูจุดเด่นและความคุ้มค่า ชวนนัดชมทันที',
+      desc: 'ตรงประเด็น อ่านจบไว เห็นราคาและจุดเด่นชัด',
       badge: 'แนะนำ',
     },
     {
       id: 'luxury',
-      label: 'พรีเมียมหรูหรา (Luxury & Exclusive)',
+      label: 'สุภาพ เรียบหรู',
       icon: Crown,
-      desc: 'ภาษาไพเราะ สง่างาม เน้นภาพลักษณ์ชีวิตที่ดี และสถาปัตยกรรม',
-      badge: 'บ้านหรู/วิลล่า',
+      desc: 'ภาษาสุภาพ ดูน่าเชื่อถือ เหมาะกับบ้านเดี่ยวหรือที่ดินแปลงใหญ่',
+      badge: 'บ้าน/ที่ดิน',
     },
     {
       id: 'social_media',
-      label: 'โพสต์โซเชียล & LINE (Social Ready)',
+      label: 'สั้นลงโซเชียล / LINE',
       icon: Share2,
-      desc: 'อ่านง่ายบนมือถือ มีอิโมจิแบ่งหัวข้อสวยงาม คัดลอกลง Facebook/LINE ได้ทันที',
+      desc: 'อ่านง่ายบนมือถือ คัดลอกส่งลูกค้าหรือโพสต์ได้ทันที',
       badge: 'แชร์ไว',
     },
     {
       id: 'investor',
-      label: 'สำหรับนักลงทุน (Investor Yield)',
+      label: 'สำหรับนักลงทุน',
       icon: TrendingUp,
-      desc: 'เน้นกระแสเงินสด ค่าเช่า ใกล้มหาวิทยาลัย/รพ. และโอกาสทำกำไร',
-      badge: 'คอนโด/หอพัก',
+      desc: 'เน้นทำเล ศักยภาพปล่อยเช่า และความคุ้มค่า',
+      badge: 'ลงทุน',
     },
   ];
 
@@ -200,14 +200,14 @@ export default function SmartDescriptionGeneratorModal({
             <div>
               <div className="flex items-center space-x-2">
                 <h3 className="text-base sm:text-lg font-black text-white">
-                  Smart Description Generator
+                  AI ช่วยเขียนรายละเอียดทรัพย์
                 </h3>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gold-400 text-navy-950">
-                  Smart Template Engine
+                  กระชับ อ่านง่าย
                 </span>
               </div>
               <p className="text-xs text-slate-300 mt-0.5">
-                เขียนคำบรรยายทรัพย์ภาษาไทยระดับมืออาชีพ ดึงดูดสายตา และกระตุ้นยอดขายอัตโนมัติ
+                สรุปรายละเอียดทรัพย์อัตโนมัติให้อ่านง่าย ชัดเจน พร้อมนำไปลงประกาศหรือส่งลูกค้า
               </p>
             </div>
           </div>

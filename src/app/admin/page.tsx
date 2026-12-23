@@ -114,7 +114,7 @@ export default function AdminDashboardPage() {
   return (
     <div className="space-y-6 sm:space-y-7">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div><p className="text-[11px] font-semibold tracking-wider text-gold-700">CHANTAKORN WORKSPACE</p><h1 className="mt-2 text-2xl font-bold tracking-tight text-navy-950 sm:text-3xl">ภาพรวมวันนี้</h1><p className="mt-2 text-sm text-slate-500">จัดการทรัพย์ ติดตามลูกค้า และวางแผนงานของทีมในที่เดียว</p></div>
+        <div><p className="text-[11px] font-semibold tracking-wider text-gold-700">ระบบหลังบ้าน · CHANTAKORN PROPERTY</p><h1 className="mt-1.5 text-2xl font-bold tracking-tight text-navy-950 sm:text-3xl">ภาพรวมวันนี้</h1><p className="mt-1.5 text-sm text-slate-500">ดูงานด่วน จัดการทรัพย์ และติดตามลูกค้าได้ในหน้าเดียว</p></div>
         <div className="flex items-center gap-2"><button onClick={() => void loadDashboardData()} disabled={loading} aria-label="รีเฟรชข้อมูลภาพรวม" className="flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} /></button><Link href="/admin/properties/new" className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-navy-950 px-5 text-sm font-bold text-white transition-colors hover:bg-navy-900 sm:flex-none"><Plus className="h-4 w-4 text-gold-300" />เพิ่มทรัพย์ใหม่</Link></div>
       </div>
 
@@ -122,6 +122,17 @@ export default function AdminDashboardPage() {
       {actionMessage && <p role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">{actionMessage}</p>}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{stats.map(({ label, count, note, href, icon: Icon }) => <Link key={label} href={href} className="min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs transition-colors hover:border-gold-300 sm:p-5"><div className="flex items-start justify-between gap-2"><p className="text-xs font-medium text-slate-500">{label}</p><Icon className="h-4 w-4 shrink-0 text-gold-600" /></div><p className="mt-4 text-3xl font-bold tracking-tight text-navy-950">{loading || dataUnavailable ? '—' : count.toLocaleString('th-TH')}</p><p className="mt-2 text-[11px] leading-relaxed text-slate-400">{dataUnavailable ? 'ยังโหลดข้อมูลไม่ได้' : loading ? 'กำลังโหลดข้อมูล' : note}</p></Link>)}</div>
+
+      <section aria-label="ทางลัดงานที่ใช้บ่อย" className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5">
+        <p className="mb-3 text-xs font-bold text-slate-500">ทางลัดงานที่ใช้บ่อย</p>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/properties/new" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-navy-950 px-3.5 text-xs font-semibold text-white hover:bg-navy-900"><Plus className="h-3.5 w-3.5 text-gold-300" />เพิ่มทรัพย์ใหม่</Link>
+          <Link href="/admin/properties" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-navy-950 hover:border-gold-300 hover:bg-gold-50"><Building2 className="h-3.5 w-3.5 text-gold-700" />จัดการทรัพย์ทั้งหมด</Link>
+          <Link href="/admin/inquiries?filter=new" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-navy-950 hover:border-gold-300 hover:bg-gold-50"><MessageSquare className="h-3.5 w-3.5 text-gold-700" />ลูกค้ารอติดต่อ{newInquiries.length > 0 ? ` (${newInquiries.length})` : ''}</Link>
+          <Link href="/admin/agents" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-navy-950 hover:border-gold-300 hover:bg-gold-50"><Users className="h-3.5 w-3.5 text-gold-700" />นายหน้าแนะนำ</Link>
+          <Link href="/admin/automation?tab=marketing" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-navy-950 hover:border-gold-300 hover:bg-gold-50"><Sparkles className="h-3.5 w-3.5 text-gold-700" />AI ช่วยเขียนโพสต์</Link>
+        </div>
+      </section>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <section className="min-w-0 rounded-2xl border border-slate-200/80 bg-white shadow-xs">
