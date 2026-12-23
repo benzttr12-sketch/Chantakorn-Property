@@ -80,6 +80,9 @@ const nextConfig = {
       { source: '/data/songkhla-land/:version([a-f0-9]{16})/:file', headers: [
         { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
       ] },
+      { source: '/videos/:path*', headers: [
+        { key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=86400' },
+      ] },
       // Firebase's proxied OAuth helper navigates to Google and back. Giving
       // that helper the app's COOP can sever its opener before it can finish
       // the popup handshake. Match Firebase Hosting's default on this path;

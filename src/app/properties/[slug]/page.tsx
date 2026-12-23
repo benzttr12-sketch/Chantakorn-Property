@@ -1,30 +1,22 @@
-'use client';
+import PropertyDetailRouteClient from '@/components/properties/PropertyDetailRouteClient';
+import { getServerPublicProperty } from '@/lib/server-property-catalog';
 
-import React from 'react';
-import { useParams } from 'next/navigation';
-import dynamic from 'next/dynamic';
-
-const PropertyDetail = dynamic(() => import('@/components/properties/PropertyDetail'), {
-  ssr: false,
-  loading: () => (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-8">
-      <div className="text-center space-y-3">
-        <div className="w-10 h-10 border-4 border-gold-500 border-t-transparent rounded-full animate-spin mx-auto" />
-        <p className="text-sm font-bold text-navy-950">กำลังโหลดข้อมูลทรัพย์...</p>
-      </div>
-    </div>
-  ),
-});
-
-export default function PropertyDetailPage() {
-  const params = useParams();
-  const rawSlug = (params?.slug as string) || '';
+export default async function PropertyDetailPage({
+  params,
+}: {
+  params?: Promise<{ slug: string }>;
+}) {
+  const isStaticExport = process.env.NEXT_PUBLIC_STATIC_EXPORT === 'true';
+  const rawSlug = (await params)?.slug || '';
   let decodedSlug = rawSlug;
   try {
     decodedSlug = decodeURIComponent(rawSlug);
   } catch {
     decodedSlug = rawSlug;
   }
+  const initialProperty = !isStaticExport && decodedSlug
+    ? await getServerPublicProperty(decodedSlug)
+    : null;
 
-  return <PropertyDetail key={decodedSlug} slug={decodedSlug} />;
+  return <PropertyDetailRouteClient initialSlug={decodedSlug} initialProperty={initialProperty} />;
 }

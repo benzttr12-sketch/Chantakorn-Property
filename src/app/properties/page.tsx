@@ -608,7 +608,7 @@ function PropertiesContent() {
                 </div>
               ) : (
                 <div className={`grid gap-5 ${viewMode === 'grid' ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'}`}>
-                  {sortedProperties.map((prop) => {
+                  {sortedProperties.map((prop, index) => {
                     const isSelected = selectedProperty?.id === prop.id;
                     return (
                       <div
@@ -634,6 +634,7 @@ function PropertiesContent() {
                           landSize={prop.land_size}
                           usableArea={prop.usable_area}
                           featured={prop.featured}
+                          imagePriority={index < 2}
                           video_url={prop.video_url}
                           slug={prop.slug}
                           createdAt={prop.created_at}
