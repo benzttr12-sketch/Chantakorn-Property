@@ -44,80 +44,69 @@ export function generateLocalSocialPost(
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://chantakornproperty.com';
   const url = propertyUrl(property, origin);
 
+  const roomSummary = [
+    property.bedrooms > 0 ? `${property.bedrooms} นอน` : '',
+    property.bathrooms > 0 ? `${property.bathrooms} น้ำ` : '',
+    property.parking > 0 ? `จอดรถ ${property.parking} คัน` : '',
+  ].filter(Boolean).join(' · ');
+
   if (channel === 'tiktok') {
-    const fullPost = `🎬 [SCRIPT วิดีโอ TIKTOK / REELS สั้น 45-60 วินาที]
-🏡 หัวข้อ: ${property.title}
-💰 ราคา: ${priceFormatted}${priceUnit} (${location})
+    const specLine = [sizeText, roomSummary].filter(Boolean).join(' | ') || 'ทำเลสวยพร้อมดูสถานที่จริง';
+    const fullPost = `[สคริปต์คลิปสั้น 30–45 วิ] ${property.title}
+ราคา: ${priceFormatted}${priceUnit} (${location})
 
----
-[ฉากที่ 1: วินาทีที่ 0-3 (THE HOOK - หยุดนิ้วโป้งคนดู)]
-🎥 ภาพ: แพนกล้องรวดเร็วหน้าบ้าน/ห้อง พร้อมเอฟเฟกต์ซูมเข้า หรือเดินเปิดประตูบ้านแบบว้าว
-🎙️ เสียงบรรยาย: "ถ้าคุณกำลังหาบ้านโซน ${property.district || 'หาดใหญ่'} ที่คุ้มค่าที่สุดในตอนนี้ ห้ามเลื่อนผ่านคลิปนี้เด็ดขาด!"
-💬 ตัวหนังสือบนจอ: "🔥 หลุดจอง! ${typeName} โซน ${property.district || 'หาดใหญ่'} ${priceFormatted}${priceUnit}"
+1) เปิดคลิป (0–3 วิ)
+พูด: "ใครหา${typeName}โซน${property.district || 'หาดใหญ่'} งบ ${priceFormatted}${priceUnit} ดูแปลงนี้ก่อนครับ"
+ข้อความบนจอ: "${typeName} ${property.district || 'หาดใหญ่'} ${priceFormatted}${priceUnit}"
 
----
-[ฉากที่ 2: วินาทีที่ 4-15 (จุดเด่น & พื้นที่ใช้สอย)]
-🎥 ภาพ: เดินชมห้องโถงกว้าง เพดานสูง แสงธรรมชาติส่องสวยงาม เดินไปดูห้องครัว
-🎙️ เสียงบรรยาย: "หลังนี้เนื้อที่จัดเต็ม ${sizeText || 'กว้างขวาง'} ${property.bedrooms} ห้องนอน ${property.bathrooms} ห้องน้ำ จอดรถได้ ${property.parking} คัน ตกแต่งพร้อมอยู่ บรรยากาศเงียบสงบสุดๆ"
-💬 ตัวหนังสือบนจอ: "✅ ${property.bedrooms} นอน ${property.bathrooms} น้ำ จอดรถ ${property.parking} คัน"
+2) พาดูจุดเด่น (4–25 วิ)
+พูด: "${specLine}${property.features?.[0] ? ` จุดเด่นคือ ${property.features[0]}` : ''}"
+ข้อความบนจอ: "${specLine}"
 
----
-[ฉากที่ 3: วินาทีที่ 16-30 (ทำเล & สิ่งอำนวยความสะดวก)]
-🎥 ภาพ: ถ่ายมุมระเบียง ทิศทางลม ลมพัดเย็นสบาย (${property.facing_direction || 'ทิศมงคล'}) และจุดใกล้เคียง
-🎙️ เสียงบรรยาย: "เดินทางสะดวกมาก ใกล้แหล่งของกิน โรงเรียน โรงพยาบาล และใจกลางเมืองหาดใหญ่–สงขลา รถไม่ติด"
-💬 ตัวหนังสือบนจอ: "📍 ทำเลทอง: ${location}"
+3) ปิดคลิป (26–40 วิ)
+พูด: "สนใจนัดดูของจริง ทัก LINE หรือโทรได้เลยครับ ช่วยเช็กสินเชื่อให้ฟรี"
+ข้อความบนจอ: "โทร ${agentPhone} | LINE ${publicAgent?.line_id || '@930xzcyi'}"
 
----
-[ฉากที่ 4: วินาทีที่ 31-45 (สรุปราคา & ค่างวด & CALL TO ACTION)]
-🎥 ภาพ: นายหน้ายืนยิ้มหน้าบ้าน หรือภาพมุมสูงสวยๆ
-🎙️ เสียงบรรยาย: "ราคาเพียง ${priceFormatted}${priceUnit} เท่านั้น กู้ได้เต็ม มีบริการเช็กวงเงินฟรี ยื่นกู้ให้ทุกธนาคาร รีบคอมเมนต์หรือทักลิงก์ที่หน้าโปรไฟล์ก่อนหลุดนะครับ!"
-💬 ตัวหนังสือบนจอ: "📞 นัดชม: ${agentPhone} | LINE: ${publicAgent?.line_id || '@930xzcyi'}"
-
-#บ้านหาดใหญ่ #บ้านสงขลา #อสังหาหาดใหญ่ #บ้านมือสองหาดใหญ่ #ฉันทากรพร็อพเพอร์ตี้ #บ้านสวยพร้อมอยู่`;
+#บ้านหาดใหญ่ #ที่ดินสงขลา #อสังหาหาดใหญ่ #ChantakornProperty`;
 
     return {
-      headline: `🔥 สคริปต์ TikTok/Reels: ${property.title}`,
+      headline: `สคริปต์ TikTok/Reels: ${property.title}`,
       body: fullPost,
-      hashtags: ['#บ้านหาดใหญ่', '#บ้านสงขลา', '#อสังหาหาดใหญ่', '#รีวิวบ้าน', '#Tiktokอสังหา'],
-      callToAction: `นัดชมด่วน โทร ${agentPhone}`,
+      hashtags: ['#บ้านหาดใหญ่', '#ที่ดินสงขลา', '#อสังหาหาดใหญ่', '#ChantakornProperty'],
+      callToAction: `นัดชม โทร ${agentPhone}`,
       fullPost
     };
   }
 
   if (channel === 'line') {
-    const fullPost = `📢 [ข้อความบรอดแคสต์ LINE OA]
-━━━━━━━━━━━━━━━━━━━━
-✨ ${tone === 'hot_deal' ? '🔥 ดีลเด็ดมาใหม่ รีบจองก่อนพลาด!' : '🏡 แนะนำทรัพย์คัดพิเศษคุณภาพพรีเมียม'}
-━━━━━━━━━━━━━━━━━━━━
+    const lineSpecs = [
+      `• ประเภท: ${typeName}`,
+      sizeText ? `• ขนาด: ${sizeText}` : '',
+      roomSummary ? `• ฟังก์ชัน: ${roomSummary}` : '',
+      property.facing_direction ? `• ทิศ: ${property.facing_direction}` : '',
+      property.furniture ? `• เฟอร์นิเจอร์: ${property.furniture}` : '',
+    ].filter(Boolean).join('\n');
+    const highlights = property.features && property.features.length > 0
+      ? `\nจุดเด่น:\n${property.features.slice(0, 4).map(f => `• ${f}`).join('\n')}`
+      : '';
+    const fullPost = `${property.title}
+ทำเล: ${location}
+ราคา: ${priceFormatted}${priceUnit}
 
-🏷️ ${property.title}
-📍 ทำเล: ${location}
-💰 ราคาพิเศษ: ${priceFormatted}${priceUnit}
+${lineSpecs}${highlights}
 
-📋 รายละเอียดฟังก์ชัน:
-• ประเภท: ${typeName}
-• ขนาด: ${sizeText || 'พื้นที่ใช้สอยกว้างขวาง'}
-• ฟังก์ชัน: ${property.bedrooms} ห้องนอน / ${property.bathrooms} ห้องน้ำ / ${property.parking} ที่จอดรถ
-${property.facing_direction ? `• ทิศหน้าทรัพย์: ${property.facing_direction} (ฮวงจุ้ยดี)` : ''}
-${property.furniture ? `• สภาพการตกแต่ง: ${property.furniture}` : ''}
+ดูรูปและรายละเอียดเพิ่ม:
+${url}
 
-🌟 จุดเด่นที่ไม่ควรพลาด:
-${property.features && property.features.length > 0 ? property.features.slice(0, 4).map(f => `  ✔️ ${f}`).join('\n') : '  ✔️ ทำเลดี เดินทางสะดวก เข้าออกได้หลายเส้นทาง\n  ✔️ ดูแลยื่นสินเชื่อฟรีทุกขั้นตอนจนถึงวันโอน'}
-
-🔗 ดูรูปถ่ายและรายละเอียดทั้งหมดคลิก:
-👉 ${url}
-
-━━━━━━━━━━━━━━━━━━━━
-💬 สนใจนัดชมทรัพย์จริง / ปรึกษาสินเชื่อ:
-📞 โทร: ${agentPhone} (${agentName})
-📱 ทักแชท LINE ตอบทันที: ${lineLink}
-━━━━━━━━━━━━━━━━━━━━`;
+สนใจนัดชม / สอบถาม
+โทร: ${agentPhone} (${agentName})
+LINE: ${lineLink}`.replace(/\n{3,}/g, '\n\n').trim();
 
     return {
-      headline: `LINE Broadcast: ${property.title}`,
+      headline: `ข้อความ LINE: ${property.title}`,
       body: fullPost,
       hashtags: [],
-      callToAction: `ทักแชท LINE สอบถามทันที`,
+      callToAction: `ทักแชท LINE สอบถาม`,
       fullPost
     };
   }

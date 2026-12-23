@@ -702,24 +702,34 @@ function PropertiesContent() {
     <div className="space-y-5 pb-8">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
         <div>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-[0.16em] text-gold-700">
-            PROPERTY WORKSPACE
+          <p className="mb-1 text-xs font-semibold tracking-[0.12em] text-gold-700">
+            จัดการรายการทรัพย์
           </p>
           <h1 className="text-2xl font-bold tracking-tight text-navy-950 sm:text-3xl">
             จัดการทรัพย์
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-slate-500">
-            แก้ไขประกาศ ดูบันทึกทีม และส่งทรัพย์ให้ผู้ติดตาม LINE OA
+          <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
+            ค้นหา แก้ไขประเภท/ราคา เผยแพร่ หรือแชร์ลง LINE และ Facebook ได้จากหน้าเดียว
           </p>
         </div>
-        <Link
-          id="add-new-property-btn"
-          href="/admin/properties/new"
-          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-navy-950 px-5 text-sm font-semibold text-white shadow-xs hover:bg-navy-900"
-        >
-          <PlusCircle className="h-4 w-4 text-gold-400" />
-          เพิ่มทรัพย์ใหม่
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setQuickModalOpen(true)}
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-gold-300 bg-gold-50 px-4 text-sm font-semibold text-navy-950 shadow-xs hover:bg-gold-100"
+          >
+            <Zap className="h-4 w-4 text-gold-700" />
+            ลงประกาศด่วน
+          </button>
+          <Link
+            id="add-new-property-btn"
+            href="/admin/properties/new"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-navy-950 px-5 text-sm font-semibold text-white shadow-xs hover:bg-navy-900"
+          >
+            <PlusCircle className="h-4 w-4 text-gold-400" />
+            เพิ่มทรัพย์ใหม่
+          </Link>
+        </div>
       </header>
 
       {error && (
@@ -824,6 +834,26 @@ function PropertiesContent() {
               >
                 {loading ? '—' : statusCount(option.id)}
               </span>
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3" aria-label="กรองตามประเภททรัพย์">
+          <span className="mr-1 text-xs font-semibold text-slate-400">ประเภท:</span>
+          {[
+            { id: 'all', label: 'ทุกประเภท' },
+            { id: 'house', label: 'บ้าน / ทาวน์โฮม' },
+            { id: 'land', label: 'ที่ดิน' },
+            { id: 'commercial', label: 'อาคารพาณิชย์' },
+            { id: 'condo', label: 'คอนโด' },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={typeFilter === item.id}
+              onClick={() => setTypeFilter(item.id)}
+              className={`inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-semibold transition ${typeFilter === item.id ? 'bg-gold-500 text-navy-950' : 'bg-slate-50 text-slate-600 hover:bg-slate-100'}`}
+            >
+              {item.label}
             </button>
           ))}
         </div>

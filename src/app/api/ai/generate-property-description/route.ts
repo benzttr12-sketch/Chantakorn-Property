@@ -90,74 +90,111 @@ export async function POST(req: NextRequest) {
       furniture = '',
       facingDirection = '',
       features = [],
+      landmarks = [],
       agentName = 'คุณฉันทากร (เบนซ์)',
       agentPhone = '081-604-0097',
       agentLine = '@930xzcyi',
-      agentFacebook = 'Chantakorn Property รับฝากขายบ้าน ที่ดิน คอนโด หาดใหญ่ สงขลา',
+      tone = 'high_converting',
       customHighlights = '',
     } = body;
 
     const typeNames: Record<string, string> = {
-      house: 'บ้านเดี่ยว / ทาวน์โฮม / พูลวิลล่า',
-      condo: 'คอนโดมิเนียม',
-      land: 'ที่ดินเปล่า / ที่ดินจัดสรร',
-      commercial: 'อาคารพาณิชย์ / ตึกแถว / โฮมออฟฟิศ',
-      investment: 'อสังหาริมทรัพย์เพื่อการลงทุน',
-      consignment: 'ทรัพย์รับขายฝาก-จำนอง',
+      house: 'บ้าน / ทาวน์โฮม',
+      condo: 'คอนโด',
+      land: 'ที่ดิน',
+      commercial: 'อาคารพาณิชย์',
+      investment: 'ทรัพย์ลงทุน',
+      consignment: 'ทรัพย์ขายฝาก-จำนอง',
     };
 
-    const actionText = status === 'rent' ? 'ให้เช่า' : 'เสนอขาย';
+    const actionText = status === 'rent' ? 'ให้เช่า' : 'ขาย';
+    const typeLabel = typeNames[propertyType] || 'บ้าน';
     const numPrice = Number(price);
     const formattedPrice = numPrice > 0
       ? `${numPrice.toLocaleString('th-TH')} บาท${status === 'rent' ? '/เดือน' : ''}`
-      : 'ราคาพิเศษ (ติดต่อสอบถาม)';
+      : 'สอบถามราคา';
 
-    // Smart template engine: deterministic, always available.
-    const fallbackHeadline = `✨ ${actionText}${typeNames[propertyType] || 'บ้าน'} ${subdistrict ? `ทำเล ${subdistrict}` : `ทำเล ${district}`} ${formattedPrice !== 'ราคาพิเศษ (ติดต่อสอบถาม)' ? `เพียง ${formattedPrice}` : ''} จ.สงขลา`.trim();
+    const locationShort = [subdistrict ? `ต.${subdistrict}` : '', district ? `อ.${district}` : '', 'จ.สงขลา']
+      .filter(Boolean)
+      .join(' ');
+    const cleanTitle = title.trim();
+    const headline = cleanTitle
+      || `${actionText}${typeLabel} ${subdistrict || district}${numPrice > 0 ? ` ราคา ${formattedPrice}` : ''}`;
+
+    const toneIntro: Record<NonNullable<GenerateDescriptionRequest['tone']>, string> = {
+      high_converting: `${actionText}${typeLabel}ทำเลดี พร้อมนัดชมและช่วยดูแลสินเชื่อครบจบ`,
+      luxury: `${typeLabel}คัดพิเศษ ทำเลเด่น บรรยากาศน่าอยู่ เหมาะสำหรับพักอาศัยระยะยาว`,
+      social_media: `${actionText}${typeLabel}น่าสนใจ โซน${subdistrict || district} เข้าชมได้ทุกวัน`,
+      investor: `${typeLabel}ทำเลศักยภาพ โซน${subdistrict || district} เหมาะทั้งปล่อยเช่าและถือลงทุน`,
+    };
+
+    const formatLandSize = (sqw: number): string => {
+      if (sqw >= 400) {
+        const rai = Math.floor(sqw / 400);
+        const rem = sqw % 400;
+        const ngan = Math.floor(rem / 100);
+        const wah = +(rem % 100).toFixed(1);
+        const parts = [rai ? `${rai} ไร่` : '', ngan ? `${ngan} งาน` : '', wah ? `${wah} ตร.ว.` : ''].filter(Boolean);
+        return `${parts.join(' ')} (${sqw} ตร.ว.)`;
+      }
+      return `${sqw} ตร.ว.`;
+    };
 
     const specBullets: string[] = [];
-    if (Number(bedrooms) > 0) specBullets.push(`• ${bedrooms} ห้องนอน`);
-    if (Number(bathrooms) > 0) specBullets.push(`• ${bathrooms} ห้องน้ำ`);
-    if (Number(parking) > 0) specBullets.push(`• ที่จอดรถ ${parking} คัน`);
-    if (Number(landSize) > 0) specBullets.push(`• ขนาดที่ดิน ${landSize} ตารางวา`);
-    if (Number(usableArea) > 0) specBullets.push(`• พื้นที่ใช้สอย ${usableArea} ตารางเมตร`);
-    if (furniture) specBullets.push(`• เฟอร์นิเจอร์: ${furniture}`);
-    if (facingDirection) specBullets.push(`• ทิศหน้าทรัพย์: ${facingDirection}`);
+    const roomParts: string[] = [];
+    if (Number(bedrooms) > 0) roomParts.push(`${bedrooms} ห้องนอน`);
+    if (Number(bathrooms) > 0) roomParts.push(`${bathrooms} ห้องน้ำ`);
+    if (Number(parking) > 0) roomParts.push(`จอดรถ ${parking} คัน`);
+    if (roomParts.length > 0) specBullets.push(`• ${roomParts.join(' · ')}`);
+    if (Number(landSize) > 0) specBullets.push(`• ที่ดิน ${formatLandSize(Number(landSize))}`);
+    if (Number(usableArea) > 0) specBullets.push(`• พื้นที่ใช้สอย ${usableArea} ตร.ม.`);
+    if (furniture.trim()) specBullets.push(`• เฟอร์นิเจอร์: ${furniture.trim()}`);
+    if (facingDirection.trim()) specBullets.push(`• ทิศหน้าทรัพย์: ${facingDirection.trim()}`);
 
-    const fallbackDescription = [
-      `🌟 ${fallbackHeadline}`,
-      ``,
-      `📍 ทำเลที่ตั้ง: ${subdistrict ? `ต.${subdistrict} ` : ''}อ.${district} จ.สงขลา ${address ? `(${address})` : ''}`,
-      `💰 ราคา${actionText}: ${formattedPrice}`,
-      ``,
-      `📐 ฟังก์ชันและรายละเอียดตัวทรัพย์:`,
-      specBullets.length > 0 ? specBullets.join('\n') : `• ทรัพย์คุณภาพ สภาพดี พร้อมส่งมอบกรรมสิทธิ์`,
-      ``,
-      features.length > 0 ? `✨ จุดเด่นและสิ่งอำนวยความสะดวก:\n${features.map(f => `• ${f}`).join('\n')}\n` : '',
-      customHighlights ? `📝 ข้อมูลเพิ่มเติม:\n${customHighlights}\n` : '',
-      `🛡️ มาตรฐานการบริการโดย Chantakorn Property:`,
-      `• ตรวจสอบความถูกต้องของเอกสารสิทธิ์และโฉนดที่ดิน 100% ไร้ข้อพิพาท ไร้หนี้ซ้อน`,
-      `• ดันเคสสินเชื่อธนาคารเต็มวงเงิน พร้อมดูแลจนถึงวันโอนกรรมสิทธิ์ ณ กรมที่ดิน`,
-      `• บริการนัดพาชมสถานที่จริงฟรี ไม่มีค่าใช้จ่ายล่วงหน้า`,
-      ``,
-      `📞 ติดต่อสอบถามและนัดชมทรัพย์ได้ทุกวัน:`,
-      `• โทร: ${agentPhone} (${agentName})`,
-      `• LINE: ${agentLine}`,
-      `• Facebook: ${agentFacebook}`,
-    ].filter(Boolean).join('\n').trim();
+    const cleanFeatures = features.map(f => f.trim()).filter(Boolean).slice(0, 6);
+    const cleanLandmarks = landmarks.map(l => l.trim()).filter(Boolean).slice(0, 5);
+    const cleanHighlights = customHighlights.trim();
+
+    const blocks = [
+      headline,
+      toneIntro[tone] || toneIntro.high_converting,
+      '',
+      `ราคา${actionText}: ${formattedPrice}`,
+      `ทำเล: ${locationShort}${address.trim() ? ` (${address.trim()})` : ''}`,
+      specBullets.length > 0 ? `\nรายละเอียด\n${specBullets.join('\n')}` : '',
+      cleanFeatures.length > 0 ? `\nจุดเด่น\n${cleanFeatures.map(f => `• ${f}`).join('\n')}` : '',
+      cleanLandmarks.length > 0 ? `\nสถานที่ใกล้เคียง\n${cleanLandmarks.map(l => `• ${l}`).join('\n')}` : '',
+      cleanHighlights ? `\nเพิ่มเติม\n${cleanHighlights}` : '',
+      `\nสนใจนัดชม / สอบถาม\nโทร: ${agentPhone} (${agentName})\nLINE: ${agentLine}`,
+    ];
+
+    const description = blocks.filter(Boolean).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    const compactSpec = [roomParts.join(' '), Number(landSize) > 0 ? `ที่ดิน ${formatLandSize(Number(landSize))}` : '', Number(usableArea) > 0 ? `${usableArea} ตร.ม.` : '']
+      .filter(Boolean)
+      .join(' · ');
+
+    const keyPoints = [
+      `${actionText}${typeLabel} โซน${subdistrict || district} ราคา ${formattedPrice}`,
+      compactSpec || `เอกสารสิทธิ์ชัดเจน พร้อมนัดชมสถานที่จริง`,
+      cleanFeatures[0] || `ช่วยดูแลสินเชื่อและขั้นตอนโอนฟรี`,
+    ];
+
+    const socialCaption = [
+      headline,
+      compactSpec ? compactSpec : '',
+      `ทำเล: ${locationShort}`,
+      `ราคา${actionText}: ${formattedPrice}`,
+      `สนใจนัดชม โทร ${agentPhone} (${agentName}) | LINE: ${agentLine}`,
+    ].filter(Boolean).join('\n');
 
     return NextResponse.json({
       success: true,
       source: 'smart-template-engine',
-      headline: fallbackHeadline,
-      description: fallbackDescription,
-      keyPoints: [
-        `ทำเลคุณภาพ ${subdistrict ? `ต.${subdistrict} ` : ''}อ.${district} เดินทางสะดวก`,
-        `ราคา${actionText} ${formattedPrice}`,
-        `โฉนดตรวจสอบแล้ว 100% พร้อมบริการยื่นกู้ธนาคารฟรี`,
-      ],
-      socialCaption: `${fallbackHeadline}\n\nราคา ${formattedPrice} สนใจนัดชมติดต่อ ${agentPhone} (${agentName}) หรือ LINE: ${agentLine}`,
-      hashtags: ['#อสังหาหาดใหญ่', '#บ้านหาดใหญ่', '#ChantakornProperty', '#ที่ดินสงขลา'],
+      headline,
+      description,
+      keyPoints,
+      socialCaption,
+      hashtags: ['#อสังหาหาดใหญ่', '#บ้านหาดใหญ่', '#ที่ดินสงขลา', '#ChantakornProperty'],
     });
   } catch (error) {
     console.error('Error generating property description:', error);

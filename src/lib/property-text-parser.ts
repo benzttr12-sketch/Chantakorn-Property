@@ -236,50 +236,46 @@ export function generateProfessionalDescription(params: {
   rawNotes?: string;
 }): string {
   const typeNames: Record<PropertyType, string> = {
-    house: 'บ้านเดี่ยว / ทาวน์โฮม',
-    condo: 'คอนโดมิเนียม',
-    land: 'ที่ดินเปล่า / ที่ดินจัดสรร',
-    commercial: 'อาคารพาณิชย์ / ตึกแถว',
-    investment: 'อสังหาริมทรัพย์เพื่อการลงทุน',
-    consignment: 'ทรัพย์รับขายฝาก-จำนอง'
+    house: 'บ้าน / ทาวน์โฮม',
+    condo: 'คอนโด',
+    land: 'ที่ดิน',
+    commercial: 'อาคารพาณิชย์',
+    investment: 'ทรัพย์ลงทุน',
+    consignment: 'ทรัพย์ขายฝาก-จำนอง'
   };
 
-  const actionText = params.status === 'rent' ? 'ให้เช่า' : 'เสนอขาย';
-  const priceDisplay = Number(params.price) > 0 
+  const actionText = params.status === 'rent' ? 'ให้เช่า' : 'ขาย';
+  const priceDisplay = Number(params.price) > 0
     ? `${Number(params.price).toLocaleString('th-TH')} บาท${params.status === 'rent' ? '/เดือน' : ''}`
-    : 'โปรดสอบถามราคา';
+    : 'สอบถามราคา';
+
+  const roomParts = [
+    Number(params.bedrooms) > 0 ? `${params.bedrooms} ห้องนอน` : '',
+    Number(params.bathrooms) > 0 ? `${params.bathrooms} ห้องน้ำ` : '',
+    Number(params.parking) > 0 ? `จอดรถ ${params.parking} คัน` : '',
+  ].filter(Boolean);
+
+  const specLines = [
+    roomParts.length > 0 ? `• ${roomParts.join(' · ')}` : '',
+    Number(params.landSize) > 0 ? `• ที่ดิน ${params.landSize} ตร.ว.` : '',
+    Number(params.usableArea) > 0 ? `• พื้นที่ใช้สอย ${params.usableArea} ตร.ม.` : '',
+    params.furniture ? `• เฟอร์นิเจอร์: ${params.furniture}` : '',
+    params.facingDirection ? `• ทิศหน้าทรัพย์: ${params.facingDirection}` : '',
+  ].filter(Boolean);
+
+  const locationText = [params.subdistrict ? `ต.${params.subdistrict}` : '', params.district ? `อ.${params.district}` : '', 'จ.สงขลา']
+    .filter(Boolean)
+    .join(' ');
 
   const sections = [
-    `✨ ${params.title || `${actionText}${typeNames[params.propertyType]} ในทำเลคุณภาพ`}`,
-    ``,
-    `📍 ทำเลที่ตั้ง: ${params.subdistrict ? `ต.${params.subdistrict} ` : ''}อ.${params.district} จ.สงขลา`,
-    `💰 ราคา${actionText}: ${priceDisplay}`,
-    ``,
-    `📐 รายละเอียดและฟังก์ชันตัวทรัพย์:`,
-    `• ประเภททรัพย์: ${typeNames[params.propertyType]}`,
-    Number(params.bedrooms) > 0 ? `• ห้องนอน: ${params.bedrooms} ห้อง` : '',
-    Number(params.bathrooms) > 0 ? `• ห้องน้ำ: ${params.bathrooms} ห้อง` : '',
-    Number(params.parking) > 0 ? `• ที่จอดรถ: ${params.parking} คัน` : '',
-    Number(params.landSize) > 0 ? `• ขนาดที่ดิน: ${params.landSize} ตารางวา` : '',
-    Number(params.usableArea) > 0 ? `• พื้นที่ใช้สอย: ${params.usableArea} ตารางเมตร` : '',
-    params.furniture ? `• สภาพเฟอร์นิเจอร์: ${params.furniture}` : '',
-    params.facingDirection ? `• ทิศหน้าทรัพย์: ${params.facingDirection}` : '',
-    ``,
-    params.features && params.features.length > 0 ? [
-      `🌟 จุดเด่นและสิ่งอำนวยความสะดวก:`,
-      ...params.features.map(f => `• ${f}`)
-    ].join('\n') : '',
-    ``,
-    params.rawNotes ? [
-      `📝 ข้อมูลเพิ่มเติมจากผู้ดูแล:`,
-      params.rawNotes
-    ].join('\n') : '',
-    ``,
-    `📞 นัดชมทรัพย์และสอบถามข้อมูลเพิ่มเติม:`,
-    `• โทร: 081-604-0097 (คุณฉันทากร / เบนซ์)`,
-    `• LINE Official: @930xzcyi`,
-    `• Facebook: Chantakorn Property รับฝากขายบ้าน ที่ดิน คอนโด หาดใหญ่ สงขลา`
+    params.title.trim() || `${actionText}${typeNames[params.propertyType]} ${params.subdistrict || params.district}`,
+    `ราคา${actionText}: ${priceDisplay}`,
+    `ทำเล: ${locationText}`,
+    specLines.length > 0 ? `\nรายละเอียด\n${specLines.join('\n')}` : '',
+    params.features && params.features.length > 0 ? `\nจุดเด่น\n${params.features.map(f => `• ${f}`).join('\n')}` : '',
+    params.rawNotes?.trim() ? `\nเพิ่มเติม\n${params.rawNotes.trim()}` : '',
+    `\nสนใจนัดชม / สอบถาม\nโทร: 081-604-0097 (คุณฉันทากร)\nLINE: @930xzcyi`,
   ];
 
-  return sections.filter(s => s !== '').join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return sections.filter(Boolean).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }

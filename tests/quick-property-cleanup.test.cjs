@@ -181,9 +181,9 @@ test('explicit specs and subsequent manual edits are saved and only an entered d
   assert.equal(property.feng_shui.direction, 'ทิศใต้');
   assert.equal(modal.fengShuiCalls.length, 1);
   assert.equal(modal.fengShuiCalls[0].direction, 'ทิศใต้');
-  assert.match(property.description, /ห้องนอน: 5 ห้อง/);
-  assert.match(property.description, /ที่จอดรถ: 3 คัน/);
-  assert.match(property.description, /พื้นที่ใช้สอย: 200 ตารางเมตร/);
+  assert.match(property.description, /5 ห้องนอน/);
+  assert.match(property.description, /จอดรถ 3 คัน/);
+  assert.match(property.description, /พื้นที่ใช้สอย 200 ตร\.ม\./);
   assert.match(property.description, /ทิศหน้าทรัพย์: ทิศใต้/);
 });
 
