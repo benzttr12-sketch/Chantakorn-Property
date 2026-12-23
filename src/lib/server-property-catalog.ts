@@ -86,18 +86,64 @@ function firestoreValue(value: unknown): Record<string, unknown> {
   return { nullValue: null };
 }
 
+const inflightPublicDetails = new Map<string, Promise<Property | null>>();
+
+/** Server-side public detail fetch for SSR; shares in-flight request with generateMetadata. */
+export async function getServerPublicProperty(id: string): Promise<Property | null> {
+  if (!cloudflareCatalog()) return null;
+  if (!/^[\p{L}\p{N}_-]{1,120}$/u.test(id)) return null;
+  const existing = inflightPublicDetails.get(id);
+  if (existing) return existing;
+  const pending = (async (): Promise<Property | null> => {
+    try {
+      const response = await publicRequest(`/v1/properties/${encodeURIComponent(id)}`, AbortSignal.timeout(8000));
+      if (response.status === 403 || response.status === 404) {
+        await response.body?.cancel();
+        return null;
+      }
+      const body = await boundedJson(response);
+      return publishedCloudflareRow(body.data);
+    } catch {
+      return null;
+    }
+  })();
+  inflightPublicDetails.set(id, pending);
+  try {
+    return await pending;
+  } finally {
+    if (inflightPublicDetails.get(id) === pending) inflightPublicDetails.delete(id);
+  }
+}
+
 /** Existing LINE card/photo builders use Firestore's field representation.
  * Adapt the selected public catalog without reading legacy listings in D1 mode. */
 export async function getPublishedPropertyDocument(id: string, staffToken?: string): Promise<Response> {
   if (!cloudflareCatalog()) return getFirestoreDocument('properties', id, staffToken);
+  apiOrigin();
   if (!/^[\p{L}\p{N}_-]{1,120}$/u.test(id)) return Response.json({}, { status: 404 });
-  const response = await publicRequest(`/v1/properties/${encodeURIComponent(id)}`, AbortSignal.timeout(10000));
-  if (response.status === 403 || response.status === 404) {
-    await response.body?.cancel();
-    return Response.json({}, { status: 404 });
+  const shared = inflightPublicDetails.get(id);
+  if (shared) {
+    const property = await shared;
+    if (!property) return Response.json({}, { status: 404 });
+    const fields = Object.fromEntries(Object.entries(property).map(([key, value]) => [key, firestoreValue(value)]));
+    return Response.json({ fields });
   }
-  const body = await boundedJson(response);
-  const property = publishedCloudflareRow(body.data);
+  const pending = (async (): Promise<Property | null> => {
+    const response = await publicRequest(`/v1/properties/${encodeURIComponent(id)}`, AbortSignal.timeout(10000));
+    if (response.status === 403 || response.status === 404) {
+      await response.body?.cancel();
+      return null;
+    }
+    const body = await boundedJson(response);
+    return publishedCloudflareRow(body.data);
+  })();
+  inflightPublicDetails.set(id, pending);
+  let property: Property | null;
+  try {
+    property = await pending;
+  } finally {
+    if (inflightPublicDetails.get(id) === pending) inflightPublicDetails.delete(id);
+  }
   if (!property) return Response.json({}, { status: 404 });
   const fields = Object.fromEntries(Object.entries(property).map(([key, value]) => [key, firestoreValue(value)]));
   return Response.json({ fields });

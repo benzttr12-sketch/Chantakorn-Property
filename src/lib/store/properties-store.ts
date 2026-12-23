@@ -244,6 +244,47 @@ export async function fetchPropertyPage(filters: PropertyFilters, cursor: string
   return { data: await fetchProperties(filters), nextCursor: null as string | null };
 }
 
+/** Lightweight related-listings query: uses warm cache when present, otherwise one bounded page. */
+export async function fetchRelatedProperties(current: Property, limit = 4): Promise<Property[]> {
+  const pickRelated = (rows: Property[]) =>
+    rows
+      .filter(p => p.id !== current.id && (p.district === current.district || p.property_type === current.property_type))
+      .slice(0, limit);
+
+  if (useCloudflarePropertyBackend) {
+    if (publicCatalogCache && publicCatalogCache.expiresAt > Date.now()) {
+      return pickRelated(publicCatalogCache.rows).map(row => ({ ...row }));
+    }
+    const byType = await fetchPropertyPage({
+      type: current.property_type,
+      status: 'all',
+      features: [],
+      sortBy: 'newest',
+    });
+    const picked = byType.data.filter(p => p.id !== current.id);
+    if (picked.length >= limit || !current.district) {
+      return picked.slice(0, limit);
+    }
+    const byDistrict = await fetchPropertyPage({
+      type: 'all',
+      status: 'all',
+      district: current.district,
+      features: [],
+      sortBy: 'newest',
+    });
+    const seen = new Set<string>([current.id, ...picked.map(p => p.id)]);
+    for (const item of byDistrict.data) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        picked.push(item);
+        if (picked.length >= limit) break;
+      }
+    }
+    return picked.slice(0, limit);
+  }
+  return pickRelated(await fetchProperties());
+}
+
 export async function fetchAdminProperties(filters?: PropertyFilters): Promise<Property[]> {
   requireStaffBackend();
   return filterProperties(await loadProperties(true), filters);

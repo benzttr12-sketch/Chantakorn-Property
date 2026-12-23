@@ -55,11 +55,36 @@ async function persistAgent(agent: ExtendedAgent) {
 
 export function getAgents(): ExtendedAgent[] { return clone(inMemoryAgents); }
 
+const AGENT_READ_TIMEOUT_MS = 6_000;
+let agentsInFlight: Promise<ExtendedAgent[]> | null = null;
+
+function withAgentTimeout<T>(promise: Promise<T>): Promise<T> {
+  if (typeof setTimeout !== 'function' || typeof clearTimeout !== 'function') return promise;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('โหลดข้อมูลนายหน้าเกินเวลาที่กำหนด')), AGENT_READ_TIMEOUT_MS);
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
 export async function fetchAgents(): Promise<ExtendedAgent[]> {
   requireConnection();
   if (dataBackend === 'firebase') {
-    const snapshot = await getDocs(collection(db!, 'agents'));
-    return publish(snapshot.docs.map(item => normalize({ ...item.data(), id: item.id })));
+    if (agentsInFlight) return (await agentsInFlight).map(item => clone(item));
+    const pending = (async () => {
+      const snapshot = await withAgentTimeout(getDocs(collection(db!, 'agents')));
+      return publish(snapshot.docs.map(item => normalize({ ...item.data(), id: item.id })));
+    })();
+    agentsInFlight = pending;
+    try {
+      return await pending;
+    } finally {
+      if (agentsInFlight === pending) agentsInFlight = null;
+    }
   }
   if (typeof window !== 'undefined') {
     const stored = window.localStorage.getItem(LOCAL_KEY);

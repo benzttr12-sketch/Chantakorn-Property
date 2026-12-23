@@ -200,3 +200,22 @@ test('invalid JSON, UTF-8 and timeout failures remain visible to the route', asy
   await assert.rejects(api.listPublishedProperties(20), { name: 'TimeoutError' });
   await assert.rejects(api.getPublishedPropertyDocument('listing-one'), { name: 'TimeoutError' });
 });
+
+test('SSR getServerPublicProperty strips private fields and deduplicates concurrent metadata fetch', async () => {
+  let requests = 0;
+  const api = load({ fetch: async (url, init) => {
+    requests++;
+    assertPublicRequest(url, init);
+    return Response.json({ data: property('listing-one', { internal_notes: 'secret' }) });
+  } });
+  const [ssrProp, metaDoc] = await Promise.all([
+    api.getServerPublicProperty('listing-one'),
+    api.getPublishedPropertyDocument('listing-one'),
+  ]);
+  assert.equal(requests, 1);
+  assert.equal(ssrProp.id, 'listing-one');
+  assert.equal(ssrProp.cover_image, `${origin}/v1/media/properties/${mediaId}`);
+  assert.equal(JSON.stringify(ssrProp).includes('secret'), false);
+  const { fields } = await metaDoc.json();
+  assert.equal(fields.title.stringValue, 'Published home');
+});

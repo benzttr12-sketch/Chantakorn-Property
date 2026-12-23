@@ -168,7 +168,7 @@ export default function RentPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {properties.map((prop) => (
+            {properties.map((prop, index) => (
               <PropertyCard
                 key={prop.id}
                 id={prop.id}
@@ -186,6 +186,7 @@ export default function RentPage() {
                 landSize={prop.land_size}
                 usableArea={prop.usable_area}
                 featured={prop.featured}
+                imagePriority={index < 3}
                 video_url={prop.video_url}
                 slug={prop.slug}
                 createdAt={prop.created_at}

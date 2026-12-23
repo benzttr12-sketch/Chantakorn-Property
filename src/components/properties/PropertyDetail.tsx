@@ -27,7 +27,7 @@ import PropertyCard from '@/components/properties/PropertyCard';
 import GooglePropertyMap from '@/components/properties/GooglePropertyMap';
 import LandsMapsParcelViewer from '@/components/landsmaps/LandsMapsParcelViewer';
 import SendToLineButton from '@/components/properties/SendToLineButton';
-import { fetchPropertyBySlug, fetchProperties } from '@/lib/store/properties-store';
+import { fetchPropertyBySlug, fetchRelatedProperties, fetchProperties } from '@/lib/store/properties-store';
 import { formatPrice, getPropertyStatusBadge, formatThaiNumber, formatPropertyCode, formatLineUrl } from '@/lib/utils';
 
 import { Property } from '@/lib/types';
@@ -35,7 +35,19 @@ import { calculateNearbyLandmarks } from '@/lib/nearby-landmarks';
 import { getPropertyCoordinates } from '@/lib/property-coordinates';
 import { getStoredUser } from '@/lib/auth-helpers';
 
+function matchesSlug(item: Property | null | undefined, rawSlug: string): boolean {
+  if (!item || !rawSlug) return false;
+  const target = rawSlug.trim().toLowerCase();
+  if (!target) return false;
+  return (
+    item.slug?.toLowerCase() === target ||
+    item.id?.toLowerCase() === target ||
+    formatPropertyCode(item.id).toLowerCase() === target
+  );
+}
+
 export default function PropertyDetail({ slug, initialProperty = null }: { slug: string; initialProperty?: Property | null }) {
+  const hasMatchedInitial = matchesSlug(initialProperty, slug);
   const [property, setProperty] = useState<Property | null>(initialProperty);
   const [relatedProperties, setRelatedProperties] = useState<Property[]>([]);
   const [loading, setLoading] = useState(!initialProperty);
@@ -58,6 +70,25 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
 
   useEffect(() => {
     let active = true;
+    async function loadRelated(current: Property) {
+      try {
+        const related = typeof fetchRelatedProperties === 'function'
+          ? await fetchRelatedProperties(current, 4)
+          : (await fetchProperties()).filter(p => p.id !== current.id && (p.district === current.district || p.property_type === current.property_type)).slice(0, 4);
+        if (active) setRelatedProperties(related);
+      } catch {
+        // Related suggestions are optional and must never break the main listing.
+      }
+    }
+
+    if (hasMatchedInitial && initialProperty) {
+      setProperty(initialProperty);
+      setLoading(false);
+      setError('');
+      void loadRelated(initialProperty);
+      return () => { active = false; };
+    }
+
     setLoading(true);
     setError('');
     async function load() {
@@ -65,22 +96,21 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
         const current = slug ? await fetchPropertyBySlug(slug) : null;
         if (!active) return;
         setProperty(current);
+        setLoading(false);
         if (current) {
-          const all = await fetchProperties();
-          if (active) setRelatedProperties(all.filter(p => p.id !== current.id && (p.district === current.district || p.property_type === current.property_type)).slice(0, 4));
+          void loadRelated(current);
         }
       } catch (err) {
         if (active) {
           setProperty(null);
           setError(err instanceof Error ? err.message : 'ไม่สามารถโหลดข้อมูลทรัพย์ได้ กรุณาลองอีกครั้ง');
+          setLoading(false);
         }
-      } finally {
-        if (active) setLoading(false);
       }
     }
-    load();
+    void load();
     return () => { active = false; };
-  }, [slug]);
+  }, [slug, hasMatchedInitial, initialProperty]);
 
   if (loading && !property) return <div className="p-16 text-center" role="status">กำลังโหลดรายละเอียดทรัพย์...</div>;
   if (!property) return <div className="p-16 text-center space-y-4"><h1 className="text-xl font-bold">{error || 'ไม่พบอสังหาริมทรัพย์นี้'}</h1><Link className="text-gold-700 underline" href="/properties">กลับไปค้นหาอสังหาริมทรัพย์</Link></div>;
@@ -366,6 +396,7 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
                     zoom={15}
                     height="100%"
                     showDistrictPills={false}
+                    deferUntilVisible
                   />
                 </div>
               ) : (

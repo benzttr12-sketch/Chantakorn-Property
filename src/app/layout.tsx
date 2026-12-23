@@ -61,6 +61,17 @@ export const metadata: Metadata = {
   },
 };
 
+const cloudflareApiOrigin = (() => {
+  try {
+    const raw = (process.env.NEXT_PUBLIC_CLOUDFLARE_API_ORIGIN || '').trim();
+    if (!raw) return '';
+    const parsed = new URL(raw);
+    return parsed.protocol === 'https:' ? parsed.origin : '';
+  } catch {
+    return '';
+  }
+})();
+
 export default function RootLayout({
   children,
 }: {
@@ -68,6 +79,11 @@ export default function RootLayout({
 }) {
   return (
     <html lang="th" data-scroll-behavior="smooth" className={promptFont.variable}>
+      <head>
+        {cloudflareApiOrigin && (
+          <link rel="preconnect" href={cloudflareApiOrigin} crossOrigin="anonymous" />
+        )}
+      </head>
       <body className={`${promptFont.className} bg-surface-bg text-brand-text flex flex-col min-h-screen antialiased`}>
         <SiteChrome>{children}</SiteChrome>
       </body>
