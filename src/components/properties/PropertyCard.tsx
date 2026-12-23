@@ -10,6 +10,7 @@ import { landLabel } from '@/lib/consignment-input';
 import { formatPrice, getPropertyStatusBadge, formatThaiNumber, formatPropertyCode } from '@/lib/utils';
 import { getFavoriteIds, toggleFavoriteId } from '@/lib/store/properties-store';
 import { getCompareIds, toggleCompareId } from '@/lib/store/compare-store';
+import { toPropertyThumbUrl } from '@/lib/cloudflare-media-url';
 import SendToLineButton from '@/components/properties/SendToLineButton';
 
 export default function PropertyCard({
@@ -103,7 +104,7 @@ export default function PropertyCard({
           {displayImage ? (
             <Image
               key={displayImage}
-              src={displayImage}
+              src={toPropertyThumbUrl(displayImage)}
               alt={homePreview ? `${title} รูปที่ ${current + 1}` : title}
               fill
               unoptimized={displayImage.startsWith('data:')}

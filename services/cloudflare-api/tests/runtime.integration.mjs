@@ -551,14 +551,44 @@ test('local Worker HTTP / D1 / R2 / Firebase authorization contract', async t =>
       await publicBucket.delete(key);
     }
   });
-  await t.test('R2 public delivery stops after unpublishing', async () => {
-    const response = await fetchApi('/v1/media/properties/' + mediaId);
-    assert.equal(response.status, 200);
+  await t.test('R2 public delivery supports edge cache, 304, thumb variant and stops after unpublishing', async () => {
+    const first = await fetchApi('/v1/media/properties/' + mediaId);
+    assert.equal(first.status, 200);
     // Published photos use a short browser-only cache: repeat views skip the
     // network, and no shared cache can serve an unpublished photo later.
-    assert.equal(response.headers.get('Cache-Control'), 'private, max-age=180');
+    assert.equal(first.headers.get('Cache-Control'), 'private, max-age=180');
+    assert.equal(first.headers.get('X-Media-Variant'), 'full');
+    const etag = first.headers.get('ETag');
+    assert.ok(etag);
+    const second = await fetchApi('/v1/media/properties/' + mediaId);
+    assert.equal(second.status, 200);
+    assert.equal(second.headers.get('X-Media-Cache'), 'HIT');
+    const notModified = await fetchApi('/v1/media/properties/' + mediaId, { headers: { 'If-None-Match': etag } });
+    assert.equal(notModified.status, 304);
+    assert.equal(notModified.headers.get('Cache-Control'), 'private, max-age=180');
+
+    // Missing thumbnail falls back cleanly to full image.
+    const fallbackThumb = await fetchApi('/v1/media/properties/' + mediaId + '?variant=thumb');
+    assert.equal(fallbackThumb.status, 200);
+    assert.equal(fallbackThumb.headers.get('X-Media-Variant'), 'full');
+
+    // When a thumbnail exists in R2, ?variant=thumb serves it and caches it.
+    const thumbBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+    await publicBucket.put(`thumbnails/${publicId}/${mediaId}.jpg`, thumbBytes, { httpMetadata: { contentType: 'image/jpeg' } });
+    await db.prepare('UPDATE catalog_generation SET version = lower(hex(randomblob(16))) WHERE id = 1').run();
+    const thumbResp = await fetchApi('/v1/media/properties/' + mediaId + '?variant=thumb');
+    assert.equal(thumbResp.status, 200);
+    assert.equal(thumbResp.headers.get('X-Media-Variant'), 'thumb');
+    assert.equal((await thumbResp.arrayBuffer()).byteLength, thumbBytes.byteLength);
+    const thumbHit = await fetchApi('/v1/media/properties/' + mediaId + '?variant=thumb');
+    assert.equal(thumbHit.status, 200);
+    assert.equal(thumbHit.headers.get('X-Media-Cache'), 'HIT');
+
+    // Unpublishing invalidates catalog_generation atomically so both full and thumb immediately 404.
     await db.prepare('UPDATE properties SET published=0 WHERE id=?').bind(publicId).run();
     assert.equal((await fetchApi('/v1/media/properties/' + mediaId)).status, 404);
+    assert.equal((await fetchApi('/v1/media/properties/' + mediaId + '?variant=thumb')).status, 404);
+    await publicBucket.delete(`thumbnails/${publicId}/${mediaId}.jpg`);
   });
   let created;
   await t.test('admin creates draft, refuses publication and stale revision', async () => {

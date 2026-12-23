@@ -7,6 +7,7 @@ import { Images, Share2, Heart, ChevronLeft, ChevronRight, X, Check, Film, ZoomI
 import { toggleFavoriteId, getFavoriteIds } from '@/lib/store/properties-store';
 import { isGalleryTypingTarget, swipeImageDelta, wrapImageIndex } from '@/lib/gallery-navigation';
 import { propertyUrl } from '@/lib/property-link';
+import { toPropertyThumbUrl } from '@/lib/cloudflare-media-url';
 
 interface PropertyGalleryProps { id: string; title: string; images: string[]; videoUrl?: string }
 type Gesture = { x: number; y: number; pointerId: number; left: number; top: number; pan: boolean };
@@ -187,7 +188,7 @@ export default function PropertyGallery({ id, title, images, videoUrl }: Propert
         </div>
       )}
       {total > 1 && <div ref={thumbnailsRef} className="relative flex gap-2.5 overflow-x-auto py-1 no-scrollbar" aria-label="เลือกภาพทรัพย์">
-        {photoList.map((image, index) => <button type="button" key={image} data-photo-index={index} aria-label={`ดูภาพที่ ${index + 1}`} aria-pressed={activeIndex === index} onClick={() => choosePhoto(index)} className={`relative w-24 h-16 sm:w-28 sm:h-20 rounded-xl overflow-hidden shrink-0 ${controls} ${activeIndex === index ? 'ring-2 ring-gold-500 opacity-100' : 'opacity-60 hover:opacity-100'}`}><Image src={image} alt="" fill sizes="112px" onError={() => markUnavailable(image)} className="object-cover" /></button>)}
+        {photoList.map((image, index) => <button type="button" key={image} data-photo-index={index} aria-label={`ดูภาพที่ ${index + 1}`} aria-pressed={activeIndex === index} onClick={() => choosePhoto(index)} className={`relative w-24 h-16 sm:w-28 sm:h-20 rounded-xl overflow-hidden shrink-0 ${controls} ${activeIndex === index ? 'ring-2 ring-gold-500 opacity-100' : 'opacity-60 hover:opacity-100'}`}><Image src={toPropertyThumbUrl(image)} alt="" fill sizes="112px" onError={() => markUnavailable(image)} className="object-cover" /></button>)}
       </div>}
       {total > 1 && <p className="text-[11px] text-gray-500 sm:hidden">ปัดภาพไปทางซ้ายหรือขวาเพื่อดูรูปถัดไป</p>}
 
@@ -213,7 +214,7 @@ export default function PropertyGallery({ id, title, images, videoUrl }: Propert
           </div>
           <p className="shrink-0 text-center text-xs text-slate-300">{zoomed ? 'ลากภาพเพื่อดูรายละเอียด · กดปุ่มย่อเพื่อดูภาพเต็ม' : 'ปัดเพื่อเปลี่ยนรูป · ใช้ปุ่มลูกศรบนคีย์บอร์ด · กด Esc เพื่อปิด'}</p>
           {total > 1 && <div ref={viewerThumbnailsRef} className="relative shrink-0 flex gap-2 overflow-x-auto mx-auto max-w-full p-1 no-scrollbar" aria-label="เลือกภาพในตัวดูรูป">
-            {photoList.map((image, index) => <button type="button" key={image} data-photo-index={index} aria-label={`ดูภาพที่ ${index + 1}`} aria-pressed={activeIndex === index} onClick={() => choosePhoto(index)} className={`relative w-16 h-12 sm:w-20 sm:h-14 rounded-lg overflow-hidden shrink-0 ${controls} ${activeIndex === index ? 'ring-2 ring-gold-400' : 'opacity-50 hover:opacity-100'}`}><Image src={image} alt="" fill onError={() => markUnavailable(image)} className="object-cover" /></button>)}
+            {photoList.map((image, index) => <button type="button" key={image} data-photo-index={index} aria-label={`ดูภาพที่ ${index + 1}`} aria-pressed={activeIndex === index} onClick={() => choosePhoto(index)} className={`relative w-16 h-12 sm:w-20 sm:h-14 rounded-lg overflow-hidden shrink-0 ${controls} ${activeIndex === index ? 'ring-2 ring-gold-400' : 'opacity-50 hover:opacity-100'}`}><Image src={toPropertyThumbUrl(image)} alt="" fill onError={() => markUnavailable(image)} className="object-cover" /></button>)}
           </div>}
         </div>, document.body,
       )}
