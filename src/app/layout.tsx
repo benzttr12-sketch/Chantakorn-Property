@@ -67,7 +67,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="th" data-scroll-behavior="smooth">
+    <html lang="th" data-scroll-behavior="smooth" className={promptFont.variable}>
       <body className={`${promptFont.className} bg-surface-bg text-brand-text flex flex-col min-h-screen antialiased`}>
         <SiteChrome>{children}</SiteChrome>
       </body>
