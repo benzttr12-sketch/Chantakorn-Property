@@ -360,6 +360,95 @@ test('local Worker HTTP / D1 / R2 / Firebase authorization contract', async t =>
       await db.prepare("DELETE FROM agents WHERE id IN ('contact-agent','hidden-contact-agent')").run();
     }
   });
+  await t.test('public /v1/agents and admin agent CRUD persist extended fields, enforce ADMIN writes, audit, and invalidate cache', async () => {
+    const publicPath = '/v1/agents';
+    const createdId = 'featured-agent-one';
+    const hiddenId = 'featured-agent-hidden';
+    const agentPayload = {
+      id: createdId,
+      user_id: uid,
+      name: 'ที่ปรึกษา หาดใหญ่',
+      rank: 'แอดมิน',
+      title: 'หัวหน้าทีมที่ปรึกษา',
+      phone: '081-604-0097',
+      line_id: '@930xzcyi',
+      facebook: 'https://facebook.com/chantakorn',
+      email: 'advisor@chantakornproperty.com',
+      photo_url: 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=',
+      bio: 'ดูแลซื้อขายบ้านและที่ดินหาดใหญ่-สงขลา',
+      specialty: 'บ้านเดี่ยว, ที่ดิน',
+      zone: 'หาดใหญ่ – สงขลา',
+      experienceYears: 7,
+      closedDeals: 32,
+      rating: 4.9,
+      languages: ['ไทย', 'อังกฤษ'],
+      is_public: true,
+    };
+    try {
+      const created = await fetchApi(`/v1/admin/agents/${createdId}`, {
+        method: 'PUT', headers, body: JSON.stringify(agentPayload),
+      });
+      assert.equal(created.status, 201);
+      assert.equal(created.headers.get('Cache-Control'), 'private, no-store');
+      const createdBody = (await created.json()).data;
+      assert.equal(createdBody.id, createdId);
+      assert.equal(createdBody.specialty, 'บ้านเดี่ยว, ที่ดิน');
+      assert.equal(createdBody.closedDeals, 32);
+      assert.deepEqual(createdBody.languages, ['ไทย', 'อังกฤษ']);
+      assert.equal('uid' in createdBody, false);
+      assert.equal('user_id' in createdBody, false);
+
+      const hiddenRes = await fetchApi(`/v1/admin/agents/${hiddenId}`, {
+        method: 'PUT', headers, body: JSON.stringify({ ...agentPayload, id: hiddenId, name: 'Hidden advisor', is_public: false }),
+      });
+      assert.equal(hiddenRes.status, 201);
+
+      const firstPublic = await fetchApi(`${publicPath}?limit=10`);
+      assert.equal(firstPublic.status, 200);
+      assert.equal(firstPublic.headers.get('X-Catalog-Cache'), 'MISS');
+      const firstPage = await firstPublic.json();
+      assert.equal(firstPage.data.length, 1);
+      assert.equal(firstPage.data[0].id, createdId);
+      assert.equal(firstPage.data[0].zone, 'หาดใหญ่ – สงขลา');
+      assert.equal(firstPage.data[0].experienceYears, 7);
+      assert.equal(firstPage.data[0].rating, 4.9);
+      assert.equal('uid' in firstPage.data[0], false);
+      assert.equal('is_public' in firstPage.data[0], false);
+      assert.equal((await fetchApi(`${publicPath}?limit=10`)).headers.get('X-Catalog-Cache'), 'HIT');
+
+      const updated = await fetchApi(`/v1/admin/agents/${createdId}`, {
+        method: 'PUT', headers, body: JSON.stringify({ ...agentPayload, closedDeals: 33 }),
+      });
+      assert.equal(updated.status, 200);
+      assert.equal((await updated.json()).data.closedDeals, 33);
+
+      const afterUpdate = await fetchApi(`${publicPath}?limit=10`);
+      assert.equal(afterUpdate.headers.get('X-Catalog-Cache'), 'MISS');
+      assert.equal((await afterUpdate.json()).data[0].closedDeals, 33);
+
+      await db.prepare('UPDATE profiles SET role=? WHERE uid=?').bind('AGENT', uid).run();
+      assert.equal((await fetchApi(`/v1/admin/agents/${createdId}`, {
+        method: 'PUT', headers, body: JSON.stringify({ ...agentPayload, closedDeals: 99 }),
+      })).status, 403);
+      assert.equal((await fetchApi(`/v1/admin/agents/${createdId}`, { method: 'DELETE', headers })).status, 403);
+      await db.prepare('UPDATE profiles SET role=? WHERE uid=?').bind('ADMIN', uid).run();
+
+      const deleted = await fetchApi(`/v1/admin/agents/${createdId}`, { method: 'DELETE', headers });
+      assert.equal(deleted.status, 200);
+      assert.equal((await fetchApi(`/v1/admin/agents/${createdId}`, { method: 'DELETE', headers })).status, 404);
+      const afterDelete = await fetchApi(`${publicPath}?limit=10`);
+      assert.equal(afterDelete.headers.get('X-Catalog-Cache'), 'MISS');
+      assert.deepEqual((await afterDelete.json()).data, []);
+
+      const audits = await db.prepare("SELECT action FROM audit_events WHERE category='agent' AND target_id=? ORDER BY rowid ASC")
+        .bind(createdId).all();
+      assert.deepEqual(audits.results.map(row => row.action), ['created', 'updated', 'deleted']);
+    } finally {
+      await db.prepare('UPDATE profiles SET role=? WHERE uid=?').bind('ADMIN', uid).run();
+      await db.prepare("DELETE FROM agents WHERE id IN ('featured-agent-one','featured-agent-hidden')").run();
+      await db.prepare("DELETE FROM audit_events WHERE category='agent' AND target_id IN ('featured-agent-one','featured-agent-hidden')").run();
+    }
+  });
   await t.test('private R2 read requires active signed Firebase staff identity', async () => {
     const anonymous = await fetchApi('/v1/media/inquiries/' + privateId);
     assert.equal(anonymous.status, 401);

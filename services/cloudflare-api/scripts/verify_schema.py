@@ -116,5 +116,25 @@ for statement in [
     assert len(current) == 32 and current != previous, 'Agent mutations must invalidate public catalog caches'
     previous = current
 
+agent_columns = {row['name'] for row in db.execute('PRAGMA table_info(agents)')}
+assert {
+    'rank', 'specialty', 'zone', 'experience_years', 'closed_deals', 'rating', 'languages_json',
+} <= agent_columns, 'Extended agent profile columns missing'
+plan = [r['detail'] for r in db.execute(
+    "EXPLAIN QUERY PLAN SELECT id FROM agents WHERE is_public=1 ORDER BY id ASC LIMIT 50"
+)]
+assert any('idx_agents_public_id' in line for line in plan), plan
+assert not any('TEMP B-TREE' in line for line in plan), plan
+for bad_col, bad_val in [('rating', 5.5), ('experience_years', -1), ('closed_deals', 1000001)]:
+    try:
+        db.execute(
+            f"INSERT INTO agents(id,name,{bad_col},created_at,updated_at) VALUES ('bad-agent','Agent',?,'2026-10-20','2026-10-20')",
+            (bad_val,),
+        )
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError(f'Agent constraint must reject {bad_col}={bad_val}')
+
 db.close()
 print('OK: D1 fresh-start SQL creates expected tables, starts empty, bounds public queries and uses indexed ordering')

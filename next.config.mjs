@@ -104,6 +104,9 @@ const nextConfig = {
     // rollback = setting NEXT_PUBLIC_PROPERTY_STORAGE_BACKEND=firebase there
     // (or reverting these defaults) and redeploying.
     NEXT_PUBLIC_PROPERTY_STORAGE_BACKEND: process.env.NEXT_PUBLIC_PROPERTY_STORAGE_BACKEND || 'cloudflare',
+    // Agents also default to Cloudflare D1 to avoid Firestore free-tier read exhaustion.
+    // Rollback = setting NEXT_PUBLIC_AGENT_STORAGE_BACKEND=firebase and redeploying.
+    NEXT_PUBLIC_AGENT_STORAGE_BACKEND: process.env.NEXT_PUBLIC_AGENT_STORAGE_BACKEND || 'cloudflare',
     NEXT_PUBLIC_CLOUDFLARE_API_ORIGIN: process.env.NEXT_PUBLIC_CLOUDFLARE_API_ORIGIN
       || 'https://chantakorn-property-api.chantakorn-property.workers.dev',
     NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY || '',

@@ -23,3 +23,9 @@ if (configuredPropertyStorage !== 'firebase' && configuredPropertyStorage !== 'c
   throw new Error('NEXT_PUBLIC_PROPERTY_STORAGE_BACKEND must be firebase or cloudflare');
 }
 export const useCloudflarePropertyBackend = configuredPropertyStorage === 'cloudflare';
+
+const configuredAgentStorage = (process.env.NEXT_PUBLIC_AGENT_STORAGE_BACKEND || 'cloudflare').trim().toLowerCase();
+if (configuredAgentStorage !== 'firebase' && configuredAgentStorage !== 'cloudflare') {
+  throw new Error('NEXT_PUBLIC_AGENT_STORAGE_BACKEND must be firebase or cloudflare');
+}
+export const useCloudflareAgentBackend = configuredAgentStorage === 'cloudflare';

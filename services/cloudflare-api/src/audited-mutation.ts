@@ -8,13 +8,14 @@ export async function auditedMutation(
   actor: string,
   action: string,
   target: string,
+  category = 'property',
 ): Promise<D1Result> {
   const [result] = await db.batch([
     db.prepare(mutation.sql).bind(...mutation.params),
     db.prepare(`INSERT INTO audit_events
       (id, category, action, actor_uid, target_id, created_at)
-      SELECT ?, 'property', ?, ?, ?, ? WHERE changes() > 0`)
-      .bind(crypto.randomUUID(), action, actor, target, new Date().toISOString()),
+      SELECT ?, ?, ?, ?, ?, ? WHERE changes() > 0`)
+      .bind(crypto.randomUUID(), category, action, actor, target, new Date().toISOString()),
   ]);
   return result;
 }

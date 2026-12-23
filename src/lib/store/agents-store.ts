@@ -3,10 +3,12 @@
 import type { ExtendedAgent } from '@/data/agents';
 import type { UserProfile } from '@/lib/types';
 import { db } from '@/lib/firebase/client';
-import { dataBackend } from '@/lib/backend';
+import { dataBackend, useCloudflareAgentBackend } from '@/lib/backend';
+import { cloudflareDeleteAgent, cloudflareListPublicAgents, cloudflareSaveAgent } from '@/lib/cloudflare-agents';
 import { collection, getDocs, doc, setDoc, deleteDoc } from 'firebase/firestore';
 
 const LOCAL_KEY = 'chantakorn_featured_agents_v1';
+const usesCloudflareAgents = dataBackend !== 'local' && Boolean(useCloudflareAgentBackend);
 let inMemoryAgents: ExtendedAgent[] = [];
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 
@@ -17,7 +19,7 @@ function publish(agents: ExtendedAgent[]): ExtendedAgent[] {
 }
 
 function requireConnection() {
-  if (dataBackend === 'firebase' && !db) throw new Error('ระบบฐานข้อมูล Firebase ยังไม่ได้ตั้งค่า');
+  if (!usesCloudflareAgents && dataBackend === 'firebase' && !db) throw new Error('ระบบฐานข้อมูล Firebase ยังไม่ได้ตั้งค่า');
 }
 
 function normalize(agent: Partial<ExtendedAgent>): ExtendedAgent {
@@ -45,18 +47,27 @@ function localWrite(agents: ExtendedAgent[]) {
   window.localStorage.setItem(LOCAL_KEY, JSON.stringify(agents));
 }
 
-async function persistAgent(agent: ExtendedAgent) {
+async function persistAgent(agent: ExtendedAgent): Promise<ExtendedAgent> {
   requireConnection();
   validate(agent);
+  if (usesCloudflareAgents) {
+    const saved = await cloudflareSaveAgent(agent);
+    return normalize({ ...saved, id: saved.id || agent.id, user_id: agent.user_id });
+  }
   if (dataBackend === 'firebase') {
     await setDoc(doc(db!, 'agents', agent.id), clone(agent), { merge: true });
   }
+  return agent;
 }
 
 export function getAgents(): ExtendedAgent[] { return clone(inMemoryAgents); }
 
 export async function fetchAgents(): Promise<ExtendedAgent[]> {
   requireConnection();
+  if (usesCloudflareAgents) {
+    const rows = await cloudflareListPublicAgents();
+    return publish(rows.map(item => normalize(item)));
+  }
   if (dataBackend === 'firebase') {
     const snapshot = await getDocs(collection(db!, 'agents'));
     return publish(snapshot.docs.map(item => normalize({ ...item.data(), id: item.id })));
@@ -97,18 +108,19 @@ export async function updateAgent(agentId: string, updatedFields: Partial<Extend
   const index = current.findIndex(agent => agent.id === agentId);
   const updated = normalize({ ...(index >= 0 ? current[index] : {}), ...updatedFields, id: agentId });
   validate(updated);
+  const saved = dataBackend === 'local' ? updated : await persistAgent(updated);
   const next = [...current];
-  if (index >= 0) next[index] = updated;
-  else next.push(updated);
+  if (index >= 0) next[index] = saved;
+  else next.push(saved);
   if (dataBackend === 'local') localWrite(next);
-  else await persistAgent(updated);
   return publish(next);
 }
 
 export async function deleteAgent(agentId: string): Promise<ExtendedAgent[]> {
   requireConnection();
   if (!agentId || agentId.length > 120 || agentId.includes('/')) throw new Error('รหัสนายหน้าไม่ถูกต้อง');
-  if (dataBackend === 'firebase') await deleteDoc(doc(db!, 'agents', agentId));
+  if (usesCloudflareAgents) await cloudflareDeleteAgent(agentId);
+  else if (dataBackend === 'firebase') await deleteDoc(doc(db!, 'agents', agentId));
   const next = getAgents().filter(agent => agent.id !== agentId);
   if (dataBackend === 'local') localWrite(next);
   return publish(next);

@@ -6,11 +6,12 @@ import agentAdmin from './agent-admin-routes.ts';
 import { agentsForRows } from './property-agents.ts';
 import { sweepPropertyMediaOrphans } from './media-orphan-sweep.ts';
 import { drizzle } from 'drizzle-orm/d1';
-import { and, asc, desc, eq, gte, lte, lt, or, isNull, sql } from 'drizzle-orm';
-import { properties } from './db/schema.ts';
+import { and, asc, desc, eq, gt, gte, lte, lt, or, isNull, sql } from 'drizzle-orm';
+import { agents, properties } from './db/schema.ts';
 import { authorizePropertyStaff } from './property-auth.ts';
 import { matchAllowedOrigin } from './media-validation.ts';
 import { catalogCursor, parseCatalogQuery } from './catalog-query.ts';
+import { parseAgentListQuery, serializeAgent } from './agent-input.ts';
 
 type Bindings = {
   DB: D1Database;
@@ -146,6 +147,28 @@ app.get('/v1/properties/:identifier', async c => {
   c.header('Cache-Control', 'no-store');
   c.header('X-Catalog-Cache', result.cache);
   if (!result.data) return c.json({ error: 'Property not found' }, 404);
+  return c.json(result.data);
+});
+
+app.get('/v1/agents', async c => {
+  const parsed = parseAgentListQuery(new URL(c.req.url).searchParams);
+  if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+  const { limit, cursor } = parsed;
+  const result = await publicCatalogPayload(c.env, c.req.raw, async () => {
+    const db = drizzle(c.env.DB);
+    const rows = await db.select()
+      .from(agents)
+      .where(and(eq(agents.isPublic, true), cursor ? gt(agents.id, cursor) : undefined))
+      .orderBy(asc(agents.id))
+      .limit(limit + 1);
+    const visible = rows.slice(0, limit);
+    return {
+      data: visible.map(row => serializeAgent(row, false)),
+      next_cursor: rows.length > limit ? visible.at(-1)!.id : null,
+    };
+  });
+  c.header('Cache-Control', 'no-store');
+  c.header('X-Catalog-Cache', result.cache);
   return c.json(result.data);
 });
 

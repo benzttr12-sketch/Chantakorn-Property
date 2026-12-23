@@ -20,6 +20,7 @@ export const agents = sqliteTable('agents', {
   id: text('id').primaryKey(),
   uid: text('uid').references(() => profiles.uid, { onDelete: 'set null' }),
   name: text('name').notNull(),
+  rank: text('rank').notNull().default('นายหน้า'),
   title: text('title').notNull().default('นายหน้า'),
   phone: text('phone'),
   lineId: text('line_id'),
@@ -27,10 +28,19 @@ export const agents = sqliteTable('agents', {
   email: text('email'),
   photoUrl: text('photo_url'),
   bio: text('bio'),
+  specialty: text('specialty').notNull().default(''),
+  zone: text('zone').notNull().default(''),
+  experienceYears: real('experience_years').notNull().default(0),
+  closedDeals: integer('closed_deals').notNull().default(0),
+  rating: real('rating').notNull().default(0),
+  languagesJson: text('languages_json').notNull().default('[]'),
   isPublic: integer('is_public', { mode: 'boolean' }).notNull().default(true),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
-}, (table) => [index('idx_agents_public').on(table.isPublic, table.name)]);
+}, (table) => [
+  index('idx_agents_public').on(table.isPublic, table.name),
+  index('idx_agents_public_id').on(table.isPublic, table.id),
+]);
 
 export const properties = sqliteTable('properties', {
   id: text('id').primaryKey(),
