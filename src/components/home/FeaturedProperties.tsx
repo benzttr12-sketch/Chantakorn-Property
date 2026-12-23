@@ -9,16 +9,35 @@ import { fetchProperties } from '@/lib/store/properties-store';
 
 const INITIAL_COUNT = 9;
 const MORE_COUNT = 6;
+const GROUP_PREVIEW_COUNT = 3;
+
+const CATEGORY_SECTIONS = [
+  { id: 'house', label: 'บ้าน / ทาวน์โฮม', subtitle: 'บ้านเดี่ยวและทาวน์โฮมพร้อมอยู่', icon: Home },
+  { id: 'land', label: 'ที่ดิน', subtitle: 'ที่ดินเปล่าและแปลงสวยทำเลศักยภาพ', icon: Trees },
+  { id: 'commercial', label: 'อาคารพาณิชย์', subtitle: 'อาคารพาณิชย์และพื้นที่ทำธุรกิจ', icon: Store },
+  { id: 'condo', label: 'คอนโด', subtitle: 'คอนโดมิเนียมใจกลางเมืองและทำเลเดินทางสะดวก', icon: Building },
+] as const;
 
 const FILTER_TABS = [
   { id: 'all', label: 'ทั้งหมด', icon: null },
-  { id: 'house', label: 'บ้าน / ทาวน์โฮม', icon: Home },
-  { id: 'condo', label: 'คอนโด', icon: Building },
-  { id: 'land', label: 'ที่ดิน', icon: Trees },
-  { id: 'commercial', label: 'อาคารพาณิชย์', icon: Store },
+  ...CATEGORY_SECTIONS.map(({ id, label, icon }) => ({ id, label, icon })),
 ];
 
-function FeaturedCard({ property, index }: { property: Property; index: number }) {
+function sortProperties(list: Property[], sort: string): Property[] {
+  if (sort === 'lowest' || sort === 'highest') {
+    return [...list].sort((a, b) => {
+      // Contact-for-price listings stay last in both directions.
+      if (!a.price || !b.price) return Number(!a.price) - Number(!b.price);
+      return sort === 'lowest' ? a.price - b.price : b.price - a.price;
+    });
+  }
+  if (sort === 'newest') {
+    return [...list].sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0));
+  }
+  return [...list.filter(property => property.featured), ...list.filter(property => !property.featured)];
+}
+
+function FeaturedCard({ property, priority }: { property: Property; priority: boolean }) {
   return (
     <PropertyCard
       id={property.id}
@@ -37,7 +56,7 @@ function FeaturedCard({ property, index }: { property: Property; index: number }
       usableArea={property.usable_area}
       homePreview
       featured={property.featured}
-      imagePriority={index < 3 && property.featured}
+      imagePriority={priority}
       video_url={property.video_url}
       slug={property.slug}
       createdAt={property.created_at}
@@ -81,10 +100,10 @@ export default function FeaturedProperties() {
   }
 
   useEffect(() => {
-    if (visibleLimit <= INITIAL_COUNT) return;
+    if (activeCategory === 'all' || visibleLimit <= INITIAL_COUNT) return;
     // Keep keyboard navigation on the first newly revealed listing.
     gridRef.current?.children[visibleLimit - MORE_COUNT]?.querySelector('a')?.focus();
-  }, [visibleLimit]);
+  }, [activeCategory, visibleLimit]);
 
   const categoryCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -99,17 +118,46 @@ export default function FeaturedProperties() {
     const filtered = activeCategory === 'all'
       ? allProperties
       : allProperties.filter(property => property.property_type === activeCategory);
-    if (sort === 'lowest' || sort === 'highest') {
-      return [...filtered].sort((a, b) => {
-        // Contact-for-price listings stay last in both directions.
-        if (!a.price || !b.price) return Number(!a.price) - Number(!b.price);
-        return sort === 'lowest' ? a.price - b.price : b.price - a.price;
+    return sortProperties(filtered, sort);
+  }, [allProperties, activeCategory, sort]);
+
+  const groupedCategories = useMemo(() => {
+    if (activeCategory !== 'all') return [];
+    const knownIds = new Set<string>(CATEGORY_SECTIONS.map(section => section.id));
+    const groups: Array<{
+      id: string;
+      label: string;
+      subtitle: string;
+      icon: typeof Home;
+      items: Property[];
+      filterable: boolean;
+    }> = [];
+
+    for (const section of CATEGORY_SECTIONS) {
+      const items = sortProperties(
+        allProperties.filter(property => property.property_type === section.id),
+        sort,
+      );
+      if (items.length > 0) {
+        groups.push({ ...section, items, filterable: true });
+      }
+    }
+
+    const otherItems = sortProperties(
+      allProperties.filter(property => !knownIds.has(property.property_type)),
+      sort,
+    );
+    if (otherItems.length > 0) {
+      groups.push({
+        id: 'other',
+        label: 'ทรัพย์ประเภทอื่น',
+        subtitle: 'ทรัพย์ลงทุนและรายการพิเศษอื่นๆ',
+        icon: Building,
+        items: otherItems,
+        filterable: false,
       });
     }
-    if (sort === 'newest') {
-      return [...filtered].sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0));
-    }
-    return [...filtered.filter(property => property.featured), ...filtered.filter(property => !property.featured)];
+    return groups;
   }, [allProperties, activeCategory, sort]);
 
   const displayedProperties = orderedProperties.slice(0, visibleLimit);
@@ -126,7 +174,7 @@ export default function FeaturedProperties() {
               <span className="h-px w-7 bg-[#b18a4c]" /> PROPERTY COLLECTION
             </p>
             <h2 id="home-properties-title" className="text-2xl font-semibold tracking-tight text-[#092937] sm:text-4xl">
-              ทรัพย์แนะนำ
+              ทรัพย์เด่นแยกตามประเภท
             </h2>
           </div>
           <Link href="/properties" className="home-section-link">
@@ -134,7 +182,7 @@ export default function FeaturedProperties() {
           </Link>
         </div>
 
-        <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 lg:mb-5 lg:gap-x-5 lg:gap-y-1">
+        <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 lg:mb-6 lg:gap-x-5 lg:gap-y-1">
           <div id="home-categories" role="group" aria-label="เลือกประเภททรัพย์" className="no-scrollbar col-span-full -mx-4 flex min-w-0 items-center gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:px-1 lg:col-span-1">
             {FILTER_TABS.map(tab => {
               const Icon = tab.icon;
@@ -158,7 +206,13 @@ export default function FeaturedProperties() {
             })}
           </div>
           <p role="status" aria-live="polite" className="row-start-2 flex items-center text-xs leading-relaxed text-slate-600 lg:col-span-full lg:pt-1">
-            {loading ? 'กำลังโหลดรายการทรัพย์…' : error ? 'ยังโหลดรายการทรัพย์ไม่ได้' : `${activeLabel} · ${nextCount ? `แสดง ${displayedProperties.length} จาก ${totalMatches}` : totalMatches} รายการ`}
+            {loading
+              ? 'กำลังโหลดรายการทรัพย์…'
+              : error
+                ? 'ยังโหลดรายการทรัพย์ไม่ได้'
+                : activeCategory === 'all'
+                  ? `แยกตามประเภท · ${groupedCategories.length} ประเภท · ทั้งหมด ${totalMatches} รายการ`
+                  : `${activeLabel} · ${nextCount ? `แสดง ${displayedProperties.length} จาก ${totalMatches}` : totalMatches} รายการ`}
           </p>
           <label className="relative col-start-2 row-start-2 inline-flex min-h-11 items-center text-xs font-medium text-[#294754] lg:row-start-1 lg:text-sm">
             <ArrowUpDown className="pointer-events-none absolute left-2 size-4 text-[#88652c]" aria-hidden="true" />
@@ -189,7 +243,7 @@ export default function FeaturedProperties() {
                 <RotateCcw aria-hidden="true" className="h-4 w-4" />ลองโหลดอีกครั้ง
               </button>
             </div>
-          ) : displayedProperties.length === 0 ? (
+          ) : totalMatches === 0 ? (
             <div key={activeCategory} className="home-results-enter rounded-3xl border border-slate-200 bg-white px-6 py-12 text-center">
               <div aria-hidden="true" className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-gold-50 text-gold-700"><Home className="h-5 w-5" /></div>
               <h3 className="text-lg font-bold text-navy-950">{activeCategory === 'all' ? 'ยังไม่มีรายการทรัพย์ที่เปิดเผยแพร่' : `ยังไม่มี${activeLabel}ในขณะนี้`}</h3>
@@ -202,11 +256,72 @@ export default function FeaturedProperties() {
                 <Link href="/contact" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-navy-950 px-5 py-2.5 text-sm font-semibold text-gold-300 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-gold-500 focus-visible:ring-offset-2">ปรึกษาทีมงาน<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
               )}
             </div>
+          ) : activeCategory === 'all' ? (
+            <div key="all-grouped" className="home-results-enter space-y-10 sm:space-y-12">
+              {groupedCategories.map((group, groupIndex) => {
+                const Icon = group.icon;
+                const previewItems = group.items.slice(0, GROUP_PREVIEW_COUNT);
+                const hasMore = group.items.length > GROUP_PREVIEW_COUNT;
+                return (
+                  <div key={group.id} id={`home-category-${group.id}`} className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e8e2d5] pb-3">
+                      <div className="flex items-center gap-3">
+                        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#f4efe5] text-[#876128]">
+                          <Icon className="h-5 w-5" />
+                        </span>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-lg font-bold tracking-tight text-[#092937] sm:text-xl">
+                              {group.label}
+                            </h3>
+                            <span className="rounded-full bg-[#f4efe5] px-2.5 py-0.5 text-xs font-semibold text-[#7b5c28]">
+                              {group.items.length} รายการ
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500">{group.subtitle}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        {group.filterable && hasMore && (
+                          <button
+                            type="button"
+                            onClick={() => selectCategory(group.id)}
+                            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#dfd7c8] bg-white px-4 py-1.5 text-xs font-semibold text-[#092937] transition-colors hover:border-[#b18a4c] hover:bg-[#faf7f0] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-gold-500 sm:text-sm"
+                          >
+                            ดู{group.label}ทั้งหมด ({group.items.length})
+                            <ArrowRight aria-hidden="true" className="size-3.5 text-[#876128]" />
+                          </button>
+                        )}
+                        {group.filterable && !hasMore && (
+                          <Link
+                            href={`/properties?type=${group.id}`}
+                            className="inline-flex min-h-10 items-center gap-1 text-xs font-semibold text-[#7b5c28] hover:text-[#092937] sm:text-sm"
+                          >
+                            ดูในหน้าค้นหา
+                            <ArrowUpRight aria-hidden="true" className="size-4" />
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+                      {previewItems.map((property, index) => (
+                        <FeaturedCard
+                          key={property.id}
+                          property={property}
+                          priority={groupIndex === 0 && index < 3 && property.featured}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           ) : (
             <>
               <div ref={gridRef} key={activeCategory} className="home-results-enter grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
                 {displayedProperties.map((property, index) => (
-                  <FeaturedCard key={property.id} property={property} index={index} />
+                  <FeaturedCard key={property.id} property={property} priority={index < 3 && property.featured} />
                 ))}
               </div>
               {nextCount > 0 && (
