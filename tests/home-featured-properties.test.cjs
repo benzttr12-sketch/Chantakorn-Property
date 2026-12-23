@@ -57,13 +57,23 @@ async function homepage(rows) {
   };
 }
 
-test('homepage displays nine listings and adds six at a time without reloading or losing featured order', async () => {
-  const rows = Array.from({ length: 17 }, (_, id) => ({ id, property_type: 'land', featured: id % 2 === 1 }));
+test('homepage groups featured listings by category and expands into full category pagination without reloading', async () => {
+  const rows = [
+    ...Array.from({ length: 5 }, (_, i) => ({ id: `h-${i}`, property_type: 'house', featured: i < 2 })),
+    ...Array.from({ length: 17 }, (_, i) => ({ id: `l-${i}`, property_type: 'land', featured: i % 2 === 1 })),
+  ];
   const ui = await homepage(rows);
+  // Default 'all' view shows at most 3 featured-first cards per non-empty category.
   const initial = ui.cards();
-  assert.deepEqual(initial.map(card => card.id), [1, 3, 5, 7, 9, 11, 13, 15, 0]);
-  assert.equal(initial.filter(card => card.imagePriority).length, 3);
-  assert.equal(initial.filter(card => card.featured).length, 8);
+  assert.deepEqual(initial.map(card => card.id), ['h-0', 'h-1', 'h-2', 'l-1', 'l-3', 'l-5']);
+  assert.equal(initial.filter(card => card.imagePriority).length, 2);
+  assert.match(ui.status(), /แยกตามประเภท · 2 ประเภท · ทั้งหมด 22 รายการ/);
+
+  // Clicking category expand button switches to that category's paginated grid (9 -> 15 -> 17).
+  ui.button('ดูที่ดินทั้งหมด (17)').props.onClick();
+  const landInitial = ui.cards();
+  assert.deepEqual(landInitial.map(card => card.id), ['l-1', 'l-3', 'l-5', 'l-7', 'l-9', 'l-11', 'l-13', 'l-15', 'l-0']);
+  assert.equal(landInitial.filter(card => card.imagePriority).length, 3);
   assert.match(ui.status(), /แสดง 9 จาก 17 รายการ/);
   ui.button('ดูทรัพย์เพิ่มอีก 6 รายการ').props.onClick();
   assert.equal(ui.cards().length, 15);
@@ -78,8 +88,7 @@ test('homepage displays nine listings and adds six at a time without reloading o
 test('each category has its own remaining count and switching resets the initial selection', async () => {
   const rows = Array.from({ length: 15 }, (_, id) => ({ id, property_type: id < 10 ? 'land' : 'house' }));
   const ui = await homepage(rows);
-  ui.button('ดูทรัพย์เพิ่มอีก 6 รายการ').props.onClick();
-  assert.equal(ui.cards().length, 15);
+  assert.equal(ui.cards().length, 6); // 3 houses + 3 land on grouped 'all' view
   ui.button('ที่ดิน').props.onClick();
   assert.equal(ui.cards().length, 9);
   ui.button('ดูทรัพย์เพิ่มอีก 1 รายการ').props.onClick();
@@ -92,7 +101,7 @@ test('each category has its own remaining count and switching resets the initial
   assert.equal(ui.cards().length, 0);
   assert.equal(ui.button('ดูทรัพย์เพิ่มอีก'), undefined);
   ui.button('ดูรายการทั้งหมด').props.onClick();
-  assert.equal(ui.cards().length, 9);
+  assert.equal(ui.cards().length, 6);
   assert.equal(ui.requests(), 1);
 });
 
