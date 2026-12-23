@@ -130,3 +130,12 @@ test('login rejects control characters that URL parsing can turn into an externa
     assert.equal(new URL(page.destinations[0], 'https://chantakornproperty.com').origin, 'https://chantakornproperty.com');
   }
 });
+
+test('staff sign-in names the required roles and keeps registration on member sign-in', async () => {
+  const staff = screen({ reason: 'auth_required', redirect: '/admin/properties?filter=draft' });
+  const member = screen({ reason: 'auth_required', redirect: '/profile' });
+  for (const page of [staff, member]) { page.render(); await page.flush(); }
+  assert.match(text(staff.render()), /เข้าสู่ระบบหลังบ้าน.*ผู้ดูแลระบบหรือนายหน้า/);
+  assert.doesNotMatch(text(staff.render()), /สมัครสมาชิกใหม่/);
+  assert.match(text(member.render()), /เข้าสู่ระบบสมาชิก.*สมัครสมาชิกใหม่/);
+});

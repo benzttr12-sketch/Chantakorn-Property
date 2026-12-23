@@ -250,7 +250,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
           <Link href="/" target="_blank" rel="noopener noreferrer" className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-navy-950"><ExternalLink className="h-4 w-4" /><span className="hidden sm:inline">ดูหน้าเว็บไซต์</span><span className="sr-only sm:hidden">ดูหน้าเว็บไซต์</span></Link>
         </header>
-        <main id="admin-main-content" className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-7 sm:py-8 lg:px-9">{children}</main>
+        <main key={currentUser.id} id="admin-main-content" className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-7 sm:py-8 lg:px-9">{children}</main>
       </div>
     </div>
   );

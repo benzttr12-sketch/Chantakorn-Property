@@ -45,6 +45,7 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const redirectTarget = searchParams?.get('redirect');
   const reason = searchParams?.get('reason');
+  const needsStaff = reason === 'admin_required' || /^\/admin(?:\/|[?#]|$)/.test(redirectTarget || '');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -59,7 +60,6 @@ function LoginForm() {
 
   const handleSuccessfulAuth = (role: string) => {
     const isStaff = role === 'ADMIN' || role === 'AGENT';
-    const needsStaff = reason === 'admin_required' || /^\/admin(?:\/|[?#]|$)/.test(redirectTarget || '');
     if (needsStaff && !isStaff) {
       setCheckingSession(false);
       setLoading(false);
@@ -175,9 +175,18 @@ function LoginForm() {
   };
 
   return (
+    <div>
+      <div className="text-center mb-6">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-navy-950">
+          {needsStaff ? 'เข้าสู่ระบบหลังบ้าน' : 'เข้าสู่ระบบสมาชิก'}
+        </h1>
+        <p className="mt-2 text-sm text-brand-muted">
+          {needsStaff ? 'ใช้บัญชีผู้ดูแลระบบหรือนายหน้าที่ได้รับสิทธิ์' : 'ดูทรัพย์ที่บันทึกไว้และจัดการโปรไฟล์ส่วนตัว'}
+        </p>
+      </div>
     <div className="bg-white py-8 px-6 sm:px-10 rounded-3xl border border-surface-border shadow-xl">
       {/* Reason notice if redirected from admin or protected route */}
-      {reason === 'auth_required' && (
+      {reason === 'auth_required' && !needsStaff && (
         <div className="mb-5 p-3.5 bg-amber-50/80 border border-amber-200/80 rounded-2xl flex items-center space-x-3 text-xs text-amber-900 shadow-xs">
           <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0" />
           <span>
@@ -190,7 +199,7 @@ function LoginForm() {
         <div className="mb-5 p-3.5 bg-amber-50/80 border border-amber-200/80 rounded-2xl flex items-center space-x-3 text-xs text-amber-900 shadow-xs">
           <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0" />
           <span>
-            <strong>สิทธิ์ผู้ดูแลระบบ:</strong> บัญชีนี้ยังไม่มีสิทธิ์เข้าถึงระบบหลังบ้าน กรุณาเข้าสู่ระบบด้วยอีเมลที่เป็นผู้ดูแลระบบ
+            บัญชีนี้ยังไม่มีสิทธิ์เข้าถึงระบบหลังบ้าน กรุณาเลือกบัญชีเจ้าหน้าที่ที่ได้รับสิทธิ์
           </span>
         </div>
       )}
@@ -348,13 +357,16 @@ function LoginForm() {
       </form>
 
       <div className="mt-6 pt-4 border-t border-gray-100 text-center">
-        <p className="text-xs text-brand-muted">
+        {needsStaff ? (
+          <Link href="/" className="text-sm font-semibold text-navy-900 underline">กลับหน้าเว็บไซต์</Link>
+        ) : <p className="text-xs text-brand-muted">
           ยังไม่มีบัญชีผู้ใช้งาน?{' '}
           <Link href="/register" className="text-gold-600 font-bold hover:underline">
             สมัครสมาชิกใหม่
           </Link>
-        </p>
+        </p>}
       </div>
+    </div>
     </div>
   );
 }
@@ -376,12 +388,6 @@ export default function LoginPage() {
             </span>
           </div>
         </Link>
-        <h2 className="mt-6 text-2xl sm:text-3xl font-extrabold text-navy-950">
-          เข้าสู่ระบบสมาชิก
-        </h2>
-        <p className="mt-2 text-xs text-brand-muted">
-          เข้าถึงระบบจัดการอสังหาริมทรัพย์และโปรไฟล์ส่วนตัวของคุณ
-        </p>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">

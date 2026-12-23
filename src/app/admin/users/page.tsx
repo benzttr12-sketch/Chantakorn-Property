@@ -1,6 +1,7 @@
 ﻿'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { staffRead, useStaffRows } from '@/lib/admin-read';
 import { 
   Users, 
   ShieldCheck, 
@@ -29,11 +30,13 @@ import {
   deleteUser 
 } from '@/lib/store/properties-store';
 import { fetchAgents, updateAgent } from '@/lib/store/agents-store';
-import { logSystemActivity } from '@/lib/store/activity-store';
 import { ExtendedAgent } from '@/data/agents';
 
 export default function AdminUsersPage() {
-  const [users, setUsers] = useState<UserProfile[]>([]);
+  const { rows: users, setRows: setUsers, loading, reload, error: readError } = useStaffRows(fetchUsers);
+  const isCloudBackend = dataBackend === 'firebase';
+  const [busy, setBusy] = useState(false);
+  const saving = React.useRef(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | 'ADMIN' | 'AGENT' | 'USER'>('ALL');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -56,9 +59,19 @@ export default function AdminUsersPage() {
   const [newFacebook, setNewFacebook] = useState('');
   const [newRole, setNewRole] = useState<'ADMIN' | 'AGENT' | 'USER'>('AGENT');
 
-  useEffect(() => {
-    fetchUsers().then(setUsers).catch(() => setError('โหลดรายชื่อผู้ใช้ไม่ได้ กรุณาตรวจสอบสิทธิ์ผู้ดูแลระบบ'));
-  }, []);
+  function beginSave() {
+    if (saving.current || loading || readError) return false;
+    saving.current = true;
+    setBusy(true);
+    setError('');
+    setNotification(null);
+    return true;
+  }
+
+  function endSave() {
+    saving.current = false;
+    setBusy(false);
+  }
 
   const triggerNotification = (msg: string) => {
     setNotification(msg);
@@ -68,8 +81,9 @@ export default function AdminUsersPage() {
   };
 
   const openEditModal = (user: UserProfile) => {
+    setError('');
     setEditingUser(user);
-    setEditFullName(user.full_name);
+    setEditFullName(user.full_name || '');
     setEditEmail(user.email || '');
     setEditPhone(user.phone || '');
     setEditLineId(user.line_id || '');
@@ -78,12 +92,11 @@ export default function AdminUsersPage() {
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingUser || !editFullName.trim()) return;
-
-    setError('');
+    if (!editingUser || !editFullName.trim() || !beginSave()) return;
     try {
       const updated = await updateUserProfile(editingUser.id, {
         full_name: editFullName.trim(),
+        ...(!isCloudBackend ? { email: editEmail.trim() } : {}),
         phone: editPhone.trim(),
         line_id: editLineId.trim(),
         facebook: editFacebook.trim(),
@@ -94,82 +107,81 @@ export default function AdminUsersPage() {
       triggerNotification(`บันทึกข้อมูล "${editFullName}" สำเร็จ`);
     } catch {
       setError('บันทึกข้อมูลผู้ใช้ไม่สำเร็จ กรุณาตรวจสอบสิทธิ์และลองใหม่');
-    }
+    } finally { endSave(); }
   };
 
   const handlePromoteToFeaturedAgent = async (user: UserProfile) => {
+    if (!user.full_name?.trim() || !(user.phone?.trim() || user.line_id?.trim() || user.facebook?.trim())) {
+      setError('กรุณากรอกชื่อและช่องทางติดต่ออย่างน้อยหนึ่งช่องทางก่อนสร้างบัตรนายหน้า');
+      return;
+    }
     const newAgent: ExtendedAgent = {
       id: `agent-${user.id}`,
       user_id: user.id,
       name: user.full_name,
       rank: user.role === 'ADMIN' ? 'แอดมิน' : 'นายหน้า',
-      title: user.role === 'ADMIN' ? 'ผู้บริหาร & หัวหน้าฝ่ายที่ปรึกษา' : 'ที่ปรึกษาอสังหาริมทรัพย์มืออาชีพ',
+      title: 'ที่ปรึกษาอสังหาริมทรัพย์',
       phone: user.phone || '',
       line_id: user.line_id || '',
       facebook: user.facebook || '',
       email: '',
       photo_url: user.avatar_url || '',
-      bio: user.bio || `พร้อมดูแลและให้คำปรึกษาการซื้อ-ขาย-เช่า-ขายฝาก อสังหาริมทรัพย์ในหาดใหญ่และสงขลาอย่างมืออาชีพ`,
-      specialty: 'บ้านเดี่ยว, คอนโด, ทาวน์โฮม, ที่ดิน',
-      zone: 'โซนหาดใหญ่ – สงขลา',
+      bio: user.bio || '',
+      specialty: '',
+      zone: '',
       experienceYears: 0,
       closedDeals: 0,
       rating: 0,
       languages: ['ไทย'],
     };
 
-    setError('');
+    if (!beginSave()) return;
     try {
-      const cards = await fetchAgents();
+      const cards = await staffRead(fetchAgents());
       if (cards.some(card => card.user_id === user.id || card.id === newAgent.id)) {
         setError('สมาชิกคนนี้มีบัตรแล้ว กรุณาแก้ไขในหน้านายหน้าแนะนำ');
         return;
       }
+      if (!window.confirm(`เผยแพร่บัตรนายหน้าของ ${newAgent.name} บนเว็บไซต์หรือไม่? ข้อมูลที่จะเผยแพร่ได้แก่ ชื่อ รูปประจำตัว คำแนะนำตัว เบอร์โทร LINE และ Facebook ที่มีในโปรไฟล์`)) return;
       await updateAgent(newAgent.id, newAgent);
       triggerNotification(`เพิ่ม "${user.full_name}" เป็นนายหน้าแนะนำบนหน้าเว็บแล้ว`);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'เพิ่มนายหน้าแนะนำไม่สำเร็จ กรุณาลองใหม่');
-    }
+    } finally { endSave(); }
   };
 
   const handleRoleChange = async (userId: string, newRole: 'ADMIN' | 'AGENT' | 'USER') => {
-    setError('');
+    const target = users.find(user => user.id === userId);
+    if (!target || target.role === newRole) return;
+    if (!window.confirm(`เปลี่ยนสิทธิ์ของ ${target.full_name || target.email || userId} จาก ${target.role} เป็น ${newRole} หรือไม่?`)) return;
+    if (!beginSave()) return;
     try {
       const updated = await updateUserRole(userId, newRole);
       setUsers(updated);
       const targetUser = updated.find(u => u.id === userId);
       const roleLabel = newRole === 'ADMIN' ? 'ผู้ดูแลระบบ (ADMIN)' : newRole === 'AGENT' ? 'นายหน้า (AGENT)' : 'ผู้ใช้ทั่วไป (USER)';
       triggerNotification(`อัปเดตสิทธิ์ของ "${targetUser?.full_name}" เป็น ${roleLabel} สำเร็จ`);
-
-      logSystemActivity({
-        category: 'user_role',
-        action: 'user_role_updated',
-        title: 'อัปเดตบทบาท/สิทธิ์สมาชิก',
-        description: `ปรับเปลี่ยนสิทธิ์ใช้งานของ "${targetUser?.full_name || 'สมาชิก'}" เป็น [${roleLabel}]`,
-        target_id: userId,
-        target_name: targetUser?.full_name,
-        actor_name: 'ผู้ดูแลระบบ',
-      }).catch(() => undefined);
     } catch {
       setError('เปลี่ยนสิทธิ์ไม่สำเร็จ กรุณาตรวจสอบสิทธิ์ผู้ดูแลระบบ');
-    }
+    } finally { endSave(); }
   };
 
   const handleDeleteUser = async (userId: string, name: string) => {
-    if (window.confirm(`คุณแน่ใจหรือไม่ว่าต้องการลบสมาชิก "${name}"?`)) {
+    const warning = isCloudBackend ? ' การลบโปรไฟล์จะลบสิทธิ์ที่กำหนดไว้ บัญชี Firebase ยังอยู่และสามารถเข้าสู่ระบบใหม่ได้' : '';
+    if (window.confirm(`ลบโปรไฟล์ของ "${name}" หรือไม่?${warning}`) && beginSave()) {
       try {
         const updated = await deleteUser(userId);
         setUsers(updated);
-        triggerNotification(`ลบสมาชิก "${name}" เรียบร้อยแล้ว`);
+        triggerNotification(`ลบโปรไฟล์ "${name}" เรียบร้อยแล้ว`);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'ลบสมาชิกไม่สำเร็จ');
-      }
+        setError(err instanceof Error ? err.message : 'ลบโปรไฟล์ไม่สำเร็จ');
+      } finally { endSave(); }
     }
   };
 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newFullName.trim() || !newEmail.trim()) return;
+    if (isCloudBackend || !newFullName.trim() || !newEmail.trim() || !beginSave()) return;
 
     const newUser: UserProfile = {
       id: `usr-${Date.now()}`,
@@ -194,33 +206,34 @@ export default function AdminUsersPage() {
       triggerNotification(`เพิ่มสมาชิก "${newUser.full_name}" สำเร็จ`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'เพิ่มผู้ใช้ไม่สำเร็จ');
-    }
+    } finally { endSave(); }
   };
 
   const filteredUsers = users.filter((u) => {
     if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      return (
-        u.full_name.toLowerCase().includes(q) ||
-        (u.email && u.email.toLowerCase().includes(q)) ||
-        (u.phone && u.phone.includes(q))
-      );
-    }
-    return true;
+    const q = searchQuery.trim().toLowerCase();
+    return !q || [u.full_name, u.email, u.phone, u.line_id].some(value => String(value || '').toLowerCase().includes(q));
   });
 
   const adminCount = users.filter((u) => u.role === 'ADMIN').length;
   const agentCount = users.filter((u) => u.role === 'AGENT').length;
   const generalUserCount = users.filter((u) => u.role === 'USER').length;
-  const isCloudBackend = dataBackend === 'firebase';
+  const errorBanner = error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">{error}</p>;
+  if (loading) return <p role="status" className="p-6">กำลังโหลดรายชื่อผู้ใช้…</p>;
+  if (readError) return (
+    <div className="rounded-2xl bg-white p-6 text-center">
+      <p role="alert" className="text-red-800">โหลดรายชื่อผู้ใช้ไม่ได้ กรุณาตรวจสอบการเชื่อมต่อและสิทธิ์ผู้ดูแลระบบ</p>
+      <button type="button" onClick={() => void reload()} className="mt-4 min-h-11 rounded-xl bg-navy-950 px-5 font-semibold text-white">โหลดรายชื่ออีกครั้ง</button>
+    </div>
+  );
 
   return (
     <div className="space-y-6 pb-20">
-      {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">{error}</p>}
+      {!editingUser && !showAddModal && errorBanner}
+      {busy && <p role="status" className="text-sm font-semibold text-navy-900">กำลังบันทึกการเปลี่ยนแปลง…</p>}
       {isCloudBackend && (
         <p className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-xs font-semibold text-amber-900">
-          หน้านี้จัดการข้อมูลโปรไฟล์และบทบาทของบัญชีที่มีอยู่แล้ว การสร้าง ลบ หรือเปลี่ยนอีเมลบัญชีจริงต้องทำผ่าน Firebase Authentication Console หรือ Admin SDK
+          สำหรับสมาชิกใหม่ ให้สมัครหรือเข้าสู่ระบบบนเว็บไซต์และยืนยันอีเมลก่อน จากนั้นค้นหาอีเมลในตารางเพื่อกำหนดสิทธิ์ การเปลี่ยนอีเมลหรือลบบัญชีต้องทำใน Firebase Authentication
         </p>
       )}
       {/* Notification Toast */}
@@ -244,13 +257,16 @@ export default function AdminUsersPage() {
           </p>
         </div>
 
-        <button
-          onClick={() => setShowAddModal(true)}
+        {isCloudBackend ? (
+          <button type="button" disabled={busy} onClick={() => { setError(''); void reload(); }}
+            className="min-h-11 rounded-xl bg-navy-950 px-5 text-sm font-semibold text-gold-400">อัปเดตรายชื่อ</button>
+        ) : <button
+          disabled={busy} onClick={() => { setError(''); setShowAddModal(true); }}
           className="px-5 py-2.5 bg-navy-950 hover:bg-navy-900 text-gold-400 font-bold text-xs rounded-xl shadow-md flex items-center space-x-2 transition-all self-start sm:self-auto"
         >
           <UserPlus className="w-4 h-4 text-gold-400" />
           <span>เพิ่มสมาชิก / แต่งตั้งแอดมิน</span>
-        </button>
+        </button>}
       </div>
 
       {/* Stats Cards */}
@@ -294,7 +310,7 @@ export default function AdminUsersPage() {
         <div className="relative w-full sm:w-80">
           <input
             type="text"
-            placeholder="ค้นหาชื่อ, อีเมล หรือเบอร์โทรศัพท์..."
+            placeholder="ค้นหาชื่อ อีเมล เบอร์โทร หรือ LINE"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full bg-gray-50 border border-gray-200 rounded-xl pl-9 pr-3 py-2 text-xs text-navy-950 focus:outline-hidden focus:ring-2 focus:ring-gold-500"
@@ -380,7 +396,7 @@ export default function AdminUsersPage() {
                           </div>
                           <div>
                             <div className="font-bold text-navy-950 text-sm flex items-center space-x-1.5">
-                              <span>{u.full_name}</span>
+                              <span>{u.full_name || 'ยังไม่ได้ระบุชื่อ'}</span>
                               {isAdmin && (
                                 <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-gold-100 text-gold-900 border border-gold-300">
                                   ADMIN
@@ -434,7 +450,7 @@ export default function AdminUsersPage() {
                       {/* Quick Toggle Admin Switch */}
                       <td className="p-4 text-center">
                         <button
-                          onClick={() => handleRoleChange(u.id, isAdmin ? 'AGENT' : 'ADMIN')}
+                          disabled={busy} onClick={() => handleRoleChange(u.id, isAdmin ? 'AGENT' : 'ADMIN')}
                           className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden ${
                             isAdmin ? 'bg-gold-500' : 'bg-gray-300'
                           }`}
@@ -454,8 +470,9 @@ export default function AdminUsersPage() {
                       {/* Role Dropdown Selector */}
                       <td className="p-4 text-center">
                         <select
-                          value={u.role}
-                          onChange={(e) => handleRoleChange(u.id, e.target.value as any)}
+                          aria-label={`บทบาทของ ${u.full_name || u.email || u.id}`}
+                          disabled={busy} value={u.role || 'USER'}
+                          onChange={(e) => handleRoleChange(u.id, e.target.value as UserProfile['role'])}
                           className="bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs text-navy-950 font-bold focus:outline-hidden focus:ring-2 focus:ring-gold-500 cursor-pointer"
                         >
                           <option value="ADMIN">🛡️ ยศ: แอดมิน (ADMIN)</option>
@@ -468,7 +485,7 @@ export default function AdminUsersPage() {
                       <td className="p-4 text-right">
                         <div className="flex items-center justify-end space-x-1.5">
                           <button
-                            onClick={() => handlePromoteToFeaturedAgent(u)}
+                            disabled={busy} onClick={() => handlePromoteToFeaturedAgent(u)}
                             className="px-2 py-1 text-xs font-bold text-navy-950 bg-gold-400/20 hover:bg-gold-400/30 border border-gold-400/40 rounded-lg flex items-center space-x-1 transition-colors"
                             title="แต่งตั้งเป็นนายหน้าแนะนำบนหน้าแรก"
                           >
@@ -476,16 +493,16 @@ export default function AdminUsersPage() {
                             <span className="hidden sm:inline">ตั้งเป็นนายหน้าแนะนำ</span>
                           </button>
                           <button
-                            onClick={() => openEditModal(u)}
+                            disabled={busy} onClick={() => openEditModal(u)}
                             className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                             title="แก้ไขข้อมูลผู้ใช้"
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
                           <button
-                            onClick={() => handleDeleteUser(u.id, u.full_name)}
+                            disabled={busy} onClick={() => handleDeleteUser(u.id, u.full_name || u.email || u.id)}
                             className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                            title="ลบผู้ใช้นี้"
+                            title="ลบโปรไฟล์ผู้ใช้"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -527,6 +544,8 @@ export default function AdminUsersPage() {
             </div>
 
             <form onSubmit={handleAddUser} className="space-y-4">
+              {errorBanner}
+              <fieldset disabled={busy} className="min-w-0 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">
                   ชื่อ-นามสกุล *
@@ -645,7 +664,7 @@ export default function AdminUsersPage() {
               <div className="flex items-center space-x-3 pt-4 border-t border-gray-100">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
+                  disabled={busy} onClick={() => { setError(''); setShowAddModal(false); }}
                   className="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-600 text-xs font-bold hover:bg-gray-50"
                 >
                   ยกเลิก
@@ -657,6 +676,7 @@ export default function AdminUsersPage() {
                   บันทึกผู้ใช้
                 </button>
               </div>
+              </fieldset>
             </form>
           </div>
         </div>
@@ -674,7 +694,7 @@ export default function AdminUsersPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setEditingUser(null)}
+                disabled={busy} onClick={() => { setError(''); setEditingUser(null); }}
                 className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
               >
                 <X className="w-5 h-5" />
@@ -682,6 +702,8 @@ export default function AdminUsersPage() {
             </div>
 
             <form onSubmit={handleSaveEdit} className="space-y-4">
+              {errorBanner}
+              <fieldset disabled={busy} className="min-w-0 space-y-4">
               {/* Full Name */}
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">
@@ -700,10 +722,11 @@ export default function AdminUsersPage() {
               {/* Email */}
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  อีเมล
+                  {isCloudBackend ? 'อีเมล (เปลี่ยนได้ใน Firebase Authentication)' : 'อีเมล'}
                 </label>
                 <input
                   type="email"
+                  readOnly={isCloudBackend}
                   value={editEmail}
                   onChange={(e) => setEditEmail(e.target.value)}
                   className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs text-gray-900 focus:bg-white focus:ring-2 focus:ring-gold-500 outline-hidden"
@@ -771,7 +794,7 @@ export default function AdminUsersPage() {
               <div className="flex items-center space-x-3 pt-4 border-t border-gray-100">
                 <button
                   type="button"
-                  onClick={() => setEditingUser(null)}
+                  disabled={busy} onClick={() => { setError(''); setEditingUser(null); }}
                   className="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-600 text-xs font-bold hover:bg-gray-50"
                 >
                   ยกเลิก
@@ -784,6 +807,7 @@ export default function AdminUsersPage() {
                   <span>บันทึกข้อมูล</span>
                 </button>
               </div>
+              </fieldset>
             </form>
           </div>
         </div>

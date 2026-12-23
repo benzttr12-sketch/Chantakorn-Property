@@ -10,6 +10,7 @@ import { dataBackend } from '@/lib/backend';
 import { onAuthStateChanged } from 'firebase/auth';
 import { getStoredUser, linkedAgentCards, updateCurrentUserProfile, logoutUser, syncFirebaseUserProfile } from '@/lib/auth-helpers';
 import { UserProfile } from '@/lib/types';
+import { staffRead } from '@/lib/admin-read';
 
 interface ProfileEditorProps {
   isAdminView?: boolean;
@@ -18,7 +19,9 @@ interface ProfileEditorProps {
 export default function ProfileEditor({ isAdminView = false }: ProfileEditorProps) {
   const router = useRouter();
   const request = useRef(0);
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [cardsLoading, setCardsLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
@@ -28,6 +31,19 @@ export default function ProfileEditor({ isAdminView = false }: ProfileEditorProp
   const [cardError, setCardError] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+
+  const loadCards = React.useCallback(async (id: string, current: number) => {
+    setCardsLoading(true);
+    setCardError(false);
+    try {
+      const rows = await staffRead(linkedAgentCards(id));
+      if (current === request.current) setCards(rows);
+    } catch {
+      if (current === request.current) setCardError(true);
+    } finally {
+      if (current === request.current) setCardsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (dataBackend !== 'firebase' || !auth) {
@@ -41,6 +57,7 @@ export default function ProfileEditor({ isAdminView = false }: ProfileEditorProp
       setUserProfile(null);
       setDraft({});
       setCards([]);
+      setCardsLoading(false);
       setCardId('');
       setCardError(false);
       setSuccessMessage('');
@@ -53,13 +70,7 @@ export default function ProfileEditor({ isAdminView = false }: ProfileEditorProp
         const profile = await syncFirebaseUserProfile(user);
         if (current !== request.current) return;
         setUserProfile(profile);
-        if (profile.role !== 'USER') {
-          void linkedAgentCards(profile.id).then(rows => {
-            if (current === request.current) setCards(rows);
-          }).catch(() => {
-            if (current === request.current) setCardError(true);
-          });
-        }
+        if (profile.role !== 'USER') void loadCards(profile.id, current);
       } catch {
         if (current === request.current) setErrorMessage('โหลดโปรไฟล์ไม่ได้ กรุณาลองอีกครั้ง');
       } finally {
@@ -68,9 +79,17 @@ export default function ProfileEditor({ isAdminView = false }: ProfileEditorProp
     });
     const session = request;
     return () => { session.current++; unsubscribe(); };
-  }, []);
+  }, [attempt, loadCards]);
 
   if (loading) return <p role="status" className="py-20 text-center text-sm text-slate-500">กำลังโหลดโปรไฟล์…</p>;
+
+  if (!userProfile && errorMessage) return (
+    <div className="mx-auto my-12 max-w-md rounded-3xl bg-white p-8 text-center shadow">
+      <p role="alert" className="font-semibold text-navy-950">{errorMessage}</p>
+      <button type="button" className="mt-4 min-h-11 rounded-xl bg-navy-950 px-5 font-semibold text-white"
+        onClick={() => { setLoading(true); setAttempt(previous => previous + 1); }}>โหลดโปรไฟล์อีกครั้ง</button>
+    </div>
+  );
 
   // If user is not logged in at all
   if (!userProfile) {
@@ -79,7 +98,7 @@ export default function ProfileEditor({ isAdminView = false }: ProfileEditorProp
         <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gold-50 border border-gold-200 text-gold-600 flex items-center justify-center">
           <User className="w-8 h-8" />
         </div>
-        <h2 className="text-xl font-extrabold text-navy-950">{errorMessage || 'ยังไม่ได้เข้าสู่ระบบ'}</h2>
+        <h2 className="text-xl font-extrabold text-navy-950">ยังไม่ได้เข้าสู่ระบบ</h2>
         <p className="mt-2 text-xs text-brand-muted leading-relaxed">
           กรุณาเข้าสู่ระบบก่อนเพื่อดูและแก้ไขข้อมูลส่วนตัวของคุณ หรือลงทะเบียนสมาชิกใหม่
         </p>
@@ -193,7 +212,9 @@ export default function ProfileEditor({ isAdminView = false }: ProfileEditorProp
           {staff && <div className="space-y-2 rounded-2xl border border-amber-100 bg-amber-50/70 p-4 text-sm leading-6">
             <p className="font-semibold">บัตรนายหน้าบนหน้าแรกและหน้าทีมงาน</p>
             {cards.map(card => <label key={card.id} className="flex cursor-pointer items-start gap-2 break-words"><input type="checkbox" className="mt-1 size-4 shrink-0" checked={cardId === card.id} onChange={e => setCardId(e.target.checked ? card.id : '')} />อัปเดตบัตรของ {card.name} ด้วย</label>)}
-            <p className="text-xs leading-5 text-slate-600">{cardError ? 'ตรวจสอบบัตรไม่ได้ในขณะนี้ ยังบันทึกโปรไฟล์ส่วนตัวได้' : cardId ? 'ช่องที่จะแสดงต่อสาธารณะ ' + (edited.map(key => labels[key]).join(' · ') || 'ยังไม่มีการแก้ไข') : cards.length ? 'หากไม่เลือก ข้อมูลบนบัตรสาธารณะจะคงเดิม' : 'บันทึกเฉพาะโปรไฟล์ส่วนตัว จัดการการเชื่อมบัญชีได้ที่หน้าบัตรนายหน้า'}</p>
+            <p className="text-xs leading-5 text-slate-600">{cardsLoading ? 'กำลังตรวจสอบบัตรนายหน้า…' : cardError ? 'ตรวจสอบบัตรไม่ได้ในขณะนี้ ยังบันทึกโปรไฟล์ส่วนตัวได้' : cardId ? 'ช่องที่จะแสดงต่อสาธารณะ ' + (edited.map(key => labels[key]).join(' · ') || 'ยังไม่มีการแก้ไข') : cards.length ? 'หากไม่เลือก ข้อมูลบนบัตรสาธารณะจะคงเดิม' : 'บันทึกเฉพาะโปรไฟล์ส่วนตัว จัดการการเชื่อมบัญชีได้ที่หน้าบัตรนายหน้า'}</p>
+            {cardError && <button type="button" className="min-h-10 font-semibold underline" disabled={saving}
+              onClick={() => void loadCards(userProfile.id, request.current)}>ตรวจสอบบัตรอีกครั้ง</button>}
           </div>}
           {errorMessage && <p role="alert" className="break-words rounded-xl bg-red-50 p-3 text-sm text-red-800">{errorMessage}</p>}
           <div role="status" className="text-sm font-medium text-emerald-800">{successMessage || (imageBusy ? 'กำลังเตรียมรูป…' : edited.length ? 'ยังไม่ได้บันทึกการเปลี่ยนแปลง' : '')}</div>

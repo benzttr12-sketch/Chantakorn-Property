@@ -1,6 +1,7 @@
 ﻿'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useStaffRows } from '@/lib/admin-read';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Users, Plus, Edit3, Trash2, RotateCcw, X, Phone, MapPin, Save, UserPlus, Search, CheckCircle2, ExternalLink } from 'lucide-react';
@@ -24,20 +25,23 @@ function Portrait({ agent }: { agent: ExtendedAgent }) {
 }
 
 export default function AdminAgentsPage() {
-  const [agents, setAgents] = useState<ExtendedAgent[]>([]);
-  const [users, setUsers] = useState<UserProfile[]>([]);
+  const cards = useStaffRows(fetchAgents);
+  const members = useStaffRows(fetchUsers);
+  const { rows: agents, setRows: setAgents, loading } = cards;
+  const { setRows: setUsers } = members;
+  const users: UserProfile[] = members.error || members.loading ? [] : members.rows;
   const [editingAgent, setEditingAgent] = useState<ExtendedAgent | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
 
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [syncLinkedProfile, setSyncLinkedProfile] = useState(false);
 
   const [imageBusy, setImageBusy] = useState(false);
   const [query, setQuery] = useState('');
-  const [memberError, setMemberError] = useState(false);
+  const memberError = !!members.error;
+  const actionsDisabled = busy || loading || !!cards.error;
   const account = getStoredUser();
   const linked = users.find(user => user.id === editingAgent?.user_id);
   const canSync = linked && dataBackend === 'firebase' && (account?.role === 'ADMIN' || account?.id === linked.id);
@@ -49,13 +53,10 @@ export default function AdminAgentsPage() {
   };
 
   function refresh() {
-    setLoading(true);
     setError('');
-    setMemberError(false);
-    fetchAgents().then(setAgents).catch(() => setError('โหลดบัตรนายหน้าไม่ได้ กรุณาลองใหม่')).finally(() => setLoading(false));
-    fetchUsers().then(setUsers).catch(() => { setUsers([]); setMemberError(true); });
+    void cards.reload();
+    void members.reload();
   }
-  useEffect(() => { refresh(); }, []);
 
   function openCard(agent?: ExtendedAgent) {
     setIsCreating(!agent);
@@ -148,7 +149,7 @@ export default function AdminAgentsPage() {
           <h1 className="mt-2 text-2xl font-bold sm:text-3xl">นายหน้าแนะนำ</h1>
           <p className="mt-2 text-sm leading-6 text-slate-200">จัดการรูปและข้อมูลติดต่อที่แสดงบนหน้าแรกและหน้าทีมงาน</p>
         </div>
-        <button type="button" onClick={() => openCard()} disabled={busy || loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold-300 px-5 text-sm font-bold text-navy-950 disabled:opacity-60"><Plus className="size-4" />เพิ่มนายหน้าใหม่</button>
+        <button type="button" onClick={() => openCard()} disabled={actionsDisabled} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold-300 px-5 text-sm font-bold text-navy-950 disabled:opacity-60"><Plus className="size-4" />เพิ่มนายหน้าใหม่</button>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex min-h-11 min-w-0 flex-1 basis-56 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3">
@@ -156,12 +157,14 @@ export default function AdminAgentsPage() {
           <input type="search" className="w-full min-w-0 bg-transparent py-2 text-sm" placeholder="ค้นหาชื่อ เบอร์โทร หรือพื้นที่" aria-label="ค้นหานายหน้า" value={query} onChange={e => setQuery(e.target.value)} />
         </label>
         <span className="inline-flex items-center gap-2 text-sm text-slate-600"><Users className="size-4" />{visible.length} จาก {agents.length} คน</span>
-        <button type="button" onClick={refresh} disabled={busy || loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold"><RotateCcw className="size-4" />อัปเดตรายการ</button>
+        <button type="button" onClick={refresh} disabled={busy || loading || !!editingAgent} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold"><RotateCcw className="size-4" />อัปเดตรายการ</button>
       </div>
       {notification && <p role="status" className="flex items-center gap-2 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800"><CheckCircle2 className="size-4" />{notification}</p>}
       {error && !editingAgent && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">{error}</p>}
+      {cards.error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">โหลดบัตรนายหน้าไม่ได้ กรุณากดอัปเดตรายการก่อนแก้ไข</p>}
+      {memberError && !editingAgent && <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">โหลดบัญชีที่เชื่อมกับบัตรไม่ได้ <button type="button" disabled={busy} onClick={() => void members.reload()} className="font-semibold underline">โหลดบัญชีอีกครั้ง</button></p>}
       {loading && <p role="status">กำลังโหลดบัตรนายหน้า…</p>}
-      {!loading && !error && !visible.length && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">{query ? 'ไม่พบข้อมูลที่ค้นหา' : 'ยังไม่มีนายหน้าแนะนำ'}</p>}
+      {!loading && !cards.error && !error && !visible.length && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">{query ? 'ไม่พบข้อมูลที่ค้นหา' : 'ยังไม่มีนายหน้าแนะนำ'}</p>}
       <div className="grid gap-5 lg:grid-cols-2">
         {visible.map(agent => {
           const owner = users.find(user => user.id === agent.user_id);
@@ -183,8 +186,8 @@ export default function AdminAgentsPage() {
               </div>
               {agent.specialty && <p className="mt-3 break-words text-sm leading-6 text-slate-600">{agent.specialty}</p>}
               <div className="mt-auto flex gap-2 pt-5">
-                <button type="button" disabled={busy || loading} onClick={() => openCard(agent)} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-navy-950 px-4 text-sm font-semibold text-white"><Edit3 className="size-4 text-gold-300" />แก้ไขข้อมูล</button>
-                <button type="button" disabled={busy || loading} onClick={() => handleDelete(agent.id, agent.name)} aria-label={`ลบบัตรของ ${agent.name}`} className="flex size-11 items-center justify-center rounded-xl border border-red-100 text-red-700"><Trash2 className="size-4" /></button>
+                <button type="button" disabled={actionsDisabled} onClick={() => openCard(agent)} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-navy-950 px-4 text-sm font-semibold text-white"><Edit3 className="size-4 text-gold-300" />แก้ไขข้อมูล</button>
+                <button type="button" disabled={actionsDisabled} onClick={() => handleDelete(agent.id, agent.name)} aria-label={`ลบบัตรของ ${agent.name}`} className="flex size-11 items-center justify-center rounded-xl border border-red-100 text-red-700"><Trash2 className="size-4" /></button>
               </div>
             </article>
           );
@@ -202,7 +205,7 @@ export default function AdminAgentsPage() {
             <form onSubmit={handleSave} aria-busy={busy || imageBusy} className="space-y-5 p-4 sm:p-6">
               <fieldset disabled={busy || imageBusy} className="min-w-0 space-y-3 rounded-2xl border border-amber-100 bg-amber-50/60 p-4">
                 <label htmlFor="linked-member" className="flex items-center gap-2 text-sm font-bold"><UserPlus className="size-4" />บัญชีที่เชื่อมกับบัตรนี้</label>
-                <select id="linked-member" value={editingAgent.user_id || ''} disabled={memberError} onChange={e => selectMember(e.target.value)}
+                <select id="linked-member" value={editingAgent.user_id || ''} disabled={memberError || members.loading} onChange={e => selectMember(e.target.value)}
                   className="min-h-11 w-full min-w-0 rounded-xl border border-amber-200 bg-white px-3 text-sm">
                   <option value="">ไม่เชื่อมบัญชี</option>
                   {editingAgent.user_id && !linked && <option value={editingAgent.user_id}>ยังตรวจสอบบัญชีที่เชื่อมไม่ได้</option>}
@@ -211,7 +214,8 @@ export default function AdminAgentsPage() {
                     return <option key={user.id} value={user.id} disabled={used}>{user.full_name} · {user.email || user.phone || 'สมาชิก'}{used ? ' (มีบัตรแล้ว)' : ''}</option>;
                   })}
                 </select>
-                {memberError ? <p className="text-xs text-amber-900">โหลดบัญชีไม่ได้ กรุณาปิดหน้าต่างแล้วกดอัปเดตรายการ</p>
+                {members.loading ? <p role="status" className="text-xs">กำลังตรวจสอบบัญชี…</p>
+                  : memberError ? <p role="alert" className="text-xs text-amber-900">โหลดบัญชีไม่ได้ <button type="button" className="font-semibold underline" onClick={() => void members.reload()}>โหลดบัญชีอีกครั้ง</button></p>
                   : <p className="text-xs leading-5 text-slate-700">การเลือกบัญชีจะนำชื่อ รูป และข้อมูลติดต่อมาใส่ในแบบฟอร์ม กรุณาตรวจก่อนเผยแพร่ การเปลี่ยนคนจะล้างข้อมูลของคนเดิมในแบบฟอร์ม</p>}
                 {linked && <button type="button" className="min-h-10 rounded-xl border border-amber-200 bg-white px-3 text-sm font-medium" onClick={() => selectMember(linked.id)}>ดึงข้อมูลล่าสุดจากโปรไฟล์</button>}
               </fieldset>

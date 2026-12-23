@@ -26,6 +26,7 @@ function component(relative, helpers = {}, extras = {}) {
       if (!(index in hooks)) hooks[index] = initial;
       return [hooks[index], next => { stateWrites++; hooks[index] = typeof next === 'function' ? next(hooks[index]) : next; }];
     },
+    useCallback: callback => callback,
     useRef: initial => { const index = cursor++; return hooks[index] ||= { current: initial }; },
     useEffect: effect => { const index = cursor++; if (!hooks[index]) { hooks[index] = true; effects.push(effect); } },
   };
@@ -33,6 +34,7 @@ function component(relative, helpers = {}, extras = {}) {
     react: { ...react, default: react, __esModule: true },
     'next/link': 'Link',
     '@/components/profile/AvatarEditor': 'AvatarEditor',
+    '@/lib/admin-read': require('./load-ts.cjs')({ react })('lib/admin-read.ts'),
     'next/image': 'Image',
     'next/navigation': { useRouter: () => router, usePathname: () => '/profile' },
     'lucide-react': new Proxy({}, { get: (_object, name) => String(name) }),
@@ -253,4 +255,65 @@ test('agent form displays its saved link and accepts LINE-only contacts without 
   assert.equal(saves.length, 1);
   assert.equal(saves[0][1].line_id, 'office');
   assert.equal(saves[0][2], false);
+});
+
+test('a failed linked card read can be retried without discarding private edits', async () => {
+  let tries = 0;
+  const page = component('components/profile/ProfileEditor.tsx', {
+    syncFirebaseUserProfile: async () => profile('A', 'AGENT'),
+    linkedAgentCards: async () => {
+      if (++tries === 1) throw Error('offline');
+      return [{ id: 'card-A', name: 'Public name' }];
+    },
+  });
+  page.render(); page.mount();
+  await page.auth({ uid: 'A' }); await tick();
+  const find = predicate => nodes(page.render()).find(predicate);
+  find(n => n.props.id === 'profile-facebook-input').props.onChange({ target: { value: 'unsaved' } });
+  find(n => n.type === 'button' && text(n) === 'ตรวจสอบบัตรอีกครั้ง').props.onClick();
+  await tick();
+  assert.equal(find(n => n.props.id === 'profile-facebook-input').props.value, 'unsaved');
+  assert.equal(find(n => n.props.type === 'checkbox').props.checked, false);
+  assert.equal(tries, 2);
+  page.unmount();
+});
+
+test('staff can retry the member list, find incomplete records, and see save errors in the editor', async () => {
+  const member = { id: 'old', role: 'USER', email: 'name@example.invalid' };
+  let reads = 0, writes = 0;
+  const request = deferred();
+  const page = component('app/admin/users/page.tsx', {}, {
+    '@/lib/store/properties-store': {
+      fetchUsers: async () => {
+        if (++reads === 1) throw Error('offline');
+        return [member];
+      },
+      updateUserProfile: async (_id, values) => {
+        writes++;
+        assert.equal('email' in values, false);
+        return request.promise;
+      },
+    },
+    '@/lib/store/agents-store': {},
+  });
+  const find = predicate => nodes(page.render()).find(predicate);
+  assert.match(text(page.render()), /กำลังโหลดรายชื่อ/);
+  page.mount(); await tick();
+  assert.doesNotMatch(text(page.render()), /ไม่พบรายชื่อผู้ใช้/);
+  await find(n => n.type === 'button' && text(n) === 'โหลดรายชื่ออีกครั้ง').props.onClick();
+  await tick();
+  assert.doesNotMatch(text(page.render()), /เพิ่มสมาชิก/);
+  find(n => n.props.placeholder?.includes('ค้นหาชื่อ')).props.onChange({ target: { value: ' Name@ ' } });
+  find(n => n.props.title === 'แก้ไขข้อมูลผู้ใช้').props.onClick();
+  assert.equal(find(n => n.props.type === 'email').props.readOnly, true);
+  find(n => n.props.placeholder === 'ชื่อ-นามสกุล').props.onChange({ target: { value: 'New name' } });
+  const save = find(n => n.type === 'form').props.onSubmit;
+  const first = save({ preventDefault() {} });
+  await save({ preventDefault() {} });
+  assert.equal(writes, 1);
+  request.reject(Error('offline')); await first;
+  const form = find(n => n.type === 'form');
+  assert.match(text(form), /บันทึกข้อมูลผู้ใช้ไม่สำเร็จ/);
+  assert.equal(find(n => n.props.placeholder === 'ชื่อ-นามสกุล').props.value, 'New name');
+  page.unmount();
 });
