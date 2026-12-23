@@ -96,6 +96,7 @@ function gallery(initialImages = ['https://test/image-1.jpg', 'https://test/imag
       if (name === 'lucide-react') return new Proxy({}, { get: (_target, key) => key });
       if (name === '@/lib/gallery-navigation') return navigation;
       if (name === '@/lib/property-link') return links;
+      if (name === '@/lib/cloudflare-media-url') return load({}, { URL, URLSearchParams })('lib/cloudflare-media-url.ts');
       if (name === '@/lib/store/properties-store') return { getFavoriteIds: () => [], toggleFavoriteId: () => true };
       throw Error(name);
     },

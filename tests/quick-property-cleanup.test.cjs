@@ -274,6 +274,7 @@ test('property cards try real gallery photos and show a neutral placeholder if n
     '@/lib/store/properties-store': { getFavoriteIds: () => [] },
     '@/lib/store/compare-store': { getCompareIds: () => [] },
     '@/lib/consignment-input': load('lib/consignment-input.ts'),
+    '@/lib/cloudflare-media-url': load('lib/cloudflare-media-url.ts'),
     '@/components/properties/SendToLineButton': 'SendToLineButton',
   };
   const card = component('components/properties/PropertyCard.tsx', mocks, props);

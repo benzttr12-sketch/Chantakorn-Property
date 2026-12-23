@@ -263,6 +263,31 @@ async function createUploadSession(propertyId: string, uploads: number): Promise
   return response.session_id;
 }
 
+async function createThumbnailBlob(source: Blob): Promise<Blob | null> {
+  if (typeof window === 'undefined' || typeof document === 'undefined' || typeof createImageBitmap !== 'function') {
+    return null;
+  }
+  let bitmap: ImageBitmap | null = null;
+  try {
+    bitmap = await createImageBitmap(source);
+    const maxWidth = 640;
+    const scale = bitmap.width > maxWidth ? maxWidth / bitmap.width : 1;
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    return await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+  } catch {
+    return null;
+  } finally {
+    bitmap?.close();
+  }
+}
+
 async function uploadPhotos(propertyId: string, photos: Blob[]) {
   const paths: { id: string; path: string }[] = [];
   // One bounded session per batch; each file must present that session header.
@@ -275,6 +300,15 @@ async function uploadPhotos(propertyId: string, photos: Blob[]) {
         `/v1/media/properties/${encodeURIComponent(propertyId)}`,
         { method: 'POST', headers: { 'Content-Type': blob.type, 'X-Upload-Session': sessionId }, body: blob }, true);
       paths.push({ id: response.media_id, path: response.media_path });
+      // Best-effort 640px JPEG thumbnail for fast listing cards; never blocks upload.
+      try {
+        const thumb = await createThumbnailBlob(blob);
+        if (thumb && thumb.size > 0 && thumb.size <= 250 * 1024) {
+          await request(
+            `/v1/media/properties/${encodeURIComponent(propertyId)}/${encodeURIComponent(response.media_id)}/thumb`,
+            { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: thumb }, true);
+        }
+      } catch { /* Full-resolution fallback remains available. */ }
     }
   }
   return paths;

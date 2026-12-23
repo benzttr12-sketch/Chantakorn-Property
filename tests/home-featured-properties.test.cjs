@@ -134,6 +134,7 @@ test('homepage previews unique photos, wraps, skips broken media and shows Thai 
     '@/components/properties/property-link': { propertyHref: ({ id }) => '/properties/' + id },
     '@/lib/utils': load('lib/utils.ts'), '@/lib/consignment-input': load('lib/consignment-input.ts'),
     '@/lib/store/properties-store': {}, '@/lib/store/compare-store': {},
+    '@/lib/cloudflare-media-url': load('lib/cloudflare-media-url.ts'),
     '@/components/properties/SendToLineButton': 'Line',
   };
   const source = fs.readFileSync(path.join(__dirname, '../src/components/properties/PropertyCard.tsx'), 'utf8');

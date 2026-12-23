@@ -20,6 +20,7 @@ type Env = {
   MEDIA_UPLOAD_SESSIONS_REQUIRED?: string; // Require a short-lived session header for property uploads.
   MEDIA_UPLOAD_HOURLY_LIMIT?: string; // Accepted property uploads per staff member per hour.
   MEDIA_SESSION_HOURLY_LIMIT?: string; // New upload sessions per staff member per hour.
+  PUBLIC_CATALOG_CACHE_ENABLED?: string; // Opt-in generation-keyed edge cache for public routes.
 };
 type Staff = { uid: string; role: 'ADMIN' | 'AGENT' };
 type StaffCheck = { staff: Staff } | { status: 401 | 403 | 503; error: string };
@@ -34,9 +35,40 @@ async function requireStaff(env: Env, auth: string | undefined): Promise<StaffCh
 const DEFAULT_UPLOAD_HOURLY_LIMIT = 120;
 const DEFAULT_SESSION_HOURLY_LIMIT = 60;
 const CLOCK_HOUR_MS = 60 * 60 * 1000;
+const MAX_THUMBNAIL_BYTES = 250 * 1024;
+const MEDIA_CACHE_NAMESPACE = 'public-media-v1';
 function boundedLimit(value: string | undefined, fallback: number, max = 1000): number {
   return value !== undefined && /^\d{1,4}$/.test(value) && Number(value) >= 1 && Number(value) <= max
     ? Number(value) : fallback;
+}
+
+function propertyThumbKey(ownerId: string, mediaId: string): string {
+  return `thumbnails/${ownerId}/${mediaId}.jpg`;
+}
+
+function normalizeEtag(tag: string | null | undefined): string {
+  return (tag || '').trim().replace(/^W\//i, '').replace(/^"(.*)"$/, '$1');
+}
+
+function etagMatches(ifNoneMatch: string | undefined, currentEtag: string | null | undefined): boolean {
+  if (!ifNoneMatch || !currentEtag) return false;
+  const target = normalizeEtag(currentEtag);
+  if (!target) return false;
+  return ifNoneMatch.split(',').some(part => part.trim() === '*' || normalizeEtag(part) === target);
+}
+
+async function openMediaCache(env: Env, request: Request): Promise<{ cache: Cache; generation: string } | null> {
+  if (env.PUBLIC_CATALOG_CACHE_ENABLED !== 'true' || request.method !== 'GET' ||
+      request.headers.has('Authorization') || request.headers.has('Cookie')) return null;
+  try {
+    const row = await env.DB.prepare('SELECT version FROM catalog_generation WHERE id=1')
+      .first<{ version: string }>();
+    if (!row || !/^[0-9a-f]{32}$/.test(row.version)) return null;
+    const cache = await caches.open(MEDIA_CACHE_NAMESPACE);
+    return { cache, generation: row.version };
+  } catch {
+    return null;
+  }
 }
 
 const media = new Hono<{ Bindings: Env }>();
@@ -46,7 +78,7 @@ media.options('/v1/media/*', c => {
   const origin = matchAllowedOrigin(c.req.header('Origin') ?? null, c.env.ALLOWED_ORIGIN);
   if (!origin) return c.json({ error: 'Forbidden origin' }, 403);
   c.header('Access-Control-Allow-Origin', origin);
-  c.header('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  c.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   c.header('Access-Control-Allow-Headers', 'Authorization, Content-Type, Content-Length, X-Upload-Session');
   c.header('Access-Control-Max-Age', '300');
   c.header('Vary', 'Origin');
@@ -71,21 +103,84 @@ function objectHeaders(type: string, etag: string, isPrivate: boolean): Headers 
 media.get('/v1/media/properties/:mediaId', async c => {
   const mediaId = c.req.param('mediaId');
   if (!validMediaId(mediaId)) return c.json({ error: 'Not found' }, 404);
+  const requestedVariant = new URL(c.req.url).searchParams.get('variant') === 'thumb' ? 'thumb' : 'full';
+  const allowedOrigin = matchAllowedOrigin(c.req.header('Origin') ?? null, c.env.ALLOWED_ORIGIN);
+  const ifNoneMatch = c.req.header('If-None-Match');
+
+  const buildPublicHeaders = (type: string, etag: string, variant: string, cacheState: 'HIT' | 'MISS' | 'BYPASS') => {
+    // External browser cache stays short and private so unpublished photos never
+    // linger in shared third-party caches beyond 3 minutes.
+    const headers = objectHeaders(type, etag, false);
+    if (allowedOrigin) headers.set('Access-Control-Allow-Origin', allowedOrigin);
+    headers.set('Vary', 'Origin');
+    headers.set('Cache-Control', 'private, max-age=180');
+    headers.set('X-Media-Variant', variant);
+    headers.set('X-Media-Cache', cacheState);
+    return headers;
+  };
+
+  // Generation-keyed Worker edge cache: invalidated atomically on every D1
+  // property/media mutation so unpublished or deleted photos stop serving immediately.
+  const edge = await openMediaCache(c.env, c.req.raw);
+  const cacheKey = edge
+    ? `https://media-cache.internal/v1/media/properties/${mediaId}?variant=${requestedVariant}&__catalog_generation=${edge.generation}`
+    : null;
+  if (edge && cacheKey) {
+    try {
+      const hit = await edge.cache.match(cacheKey);
+      if (hit) {
+        const hitType = hit.headers.get('Content-Type') || 'image/jpeg';
+        const hitEtag = hit.headers.get('ETag') || '';
+        const hitVariant = hit.headers.get('X-Media-Variant') || requestedVariant;
+        const headers = buildPublicHeaders(hitType, hitEtag, hitVariant, 'HIT');
+        if (etagMatches(ifNoneMatch, hitEtag)) return new Response(null, { status: 304, headers });
+        return new Response(hit.body, { status: 200, headers });
+      }
+    } catch { /* Origin remains available. */ }
+  }
+
   const [row] = await drizzle(c.env.DB).select({
-    key: propertyMedia.objectKey, type: propertyMedia.contentType,
+    key: propertyMedia.objectKey, type: propertyMedia.contentType, propertyId: propertyMedia.propertyId,
   }).from(propertyMedia).innerJoin(properties, eq(propertyMedia.propertyId, properties.id))
     .where(and(eq(propertyMedia.id, mediaId), eq(properties.published, true), isNull(properties.deletedAt))).limit(1);
   if (!row) return c.json({ error: 'Not found' }, 404);
-  const object = await c.env.PROPERTY_MEDIA.get(row.key);
-  if (!object || !('body' in object)) return c.json({ error: 'Not found' }, 404);
-  // Each request rechecks publication, so a draft cannot leak through a shared
-  // cache. A short browser-only cache (no shared CDN store) keeps repeat page
-  // views from re-downloading every photo while limiting any unpublished photo
-  // to at most 3 more minutes on devices that had already viewed it.
-  const headers = objectHeaders(row.type, object.httpEtag, false);
-  const allowedOrigin = matchAllowedOrigin(c.req.header('Origin') ?? null, c.env.ALLOWED_ORIGIN);
-  if (allowedOrigin) headers.set('Access-Control-Allow-Origin', allowedOrigin);
-  headers.set('Cache-Control', 'private, max-age=180');
+
+  let object: R2ObjectBody | null = null;
+  let resolvedType = row.type;
+  let resolvedVariant: 'thumb' | 'full' = 'full';
+  if (requestedVariant === 'thumb') {
+    const thumb = await c.env.PROPERTY_MEDIA.get(propertyThumbKey(row.propertyId, mediaId));
+    if (thumb && 'body' in thumb) {
+      object = thumb;
+      resolvedType = thumb.httpMetadata?.contentType || 'image/jpeg';
+      resolvedVariant = 'thumb';
+    }
+  }
+  if (!object) {
+    const full = await c.env.PROPERTY_MEDIA.get(row.key);
+    if (!full || !('body' in full)) return c.json({ error: 'Not found' }, 404);
+    object = full;
+  }
+
+  const headers = buildPublicHeaders(resolvedType, object.httpEtag, resolvedVariant, edge ? 'MISS' : 'BYPASS');
+  if (etagMatches(ifNoneMatch, object.httpEtag)) {
+    return new Response(null, { status: 304, headers });
+  }
+  if (edge && cacheKey) {
+    const bytes = await object.arrayBuffer();
+    try {
+      await edge.cache.put(cacheKey, new Response(bytes, {
+        status: 200,
+        headers: {
+          'Content-Type': resolvedType,
+          'ETag': object.httpEtag,
+          'X-Media-Variant': resolvedVariant,
+          'Cache-Control': 'public, max-age=3600',
+        },
+      }));
+    } catch { /* Cache failures must not make a valid origin result fail. */ }
+    return new Response(bytes, { status: 200, headers });
+  }
   return new Response(object.body, { status: 200, headers });
 });
 
@@ -310,6 +405,48 @@ media.post('/v1/media/properties/:ownerId/sessions', async c => {
 media.post('/v1/media/properties/:ownerId', c => upload(c, 'property'));
 media.post('/v1/media/inquiries/:ownerId', c => upload(c, 'inquiry'));
 
+// Optional draft-only JPEG thumbnail (~640px) stored alongside a property photo
+// under thumbnails/<ownerId>/<mediaId>.jpg so listing cards download ~30-50 KB.
+media.put('/v1/media/properties/:ownerId/:mediaId/thumb', async c => {
+  c.header('Cache-Control', 'private, no-store');
+  if (c.env.MEDIA_WRITES_ENABLED !== 'true') return c.json({ error: 'Media uploads are disabled' }, 503);
+  if (!validBrowserOrigin(c.req.header('Origin') ?? null, c.env.ALLOWED_ORIGIN)) {
+    return c.json({ error: 'Forbidden origin' }, 403);
+  }
+  const allowed = await requireStaff(c.env, c.req.header('Authorization'));
+  if (!('staff' in allowed)) return c.json({ error: allowed.error }, allowed.status);
+  if (allowed.staff.role !== 'ADMIN')
+    return c.json({ error: 'Only approved administrators may change property images' }, 403);
+
+  const ownerId = c.req.param('ownerId') ?? '';
+  const mediaId = c.req.param('mediaId') ?? '';
+  if (!validOwnerId(ownerId) || !validMediaId(mediaId))
+    return c.json({ error: 'Invalid media reference' }, 400);
+
+  const [row] = await drizzle(c.env.DB).select({
+    id: propertyMedia.id, published: properties.published,
+  }).from(propertyMedia).innerJoin(properties, eq(propertyMedia.propertyId, properties.id))
+    .where(and(eq(propertyMedia.id, mediaId), eq(propertyMedia.propertyId, ownerId),
+      isNull(properties.deletedAt))).limit(1);
+  if (!row) return c.json({ error: 'Image not found' }, 404);
+  if (row.published) return c.json({ error: 'Unpublish the property before uploading images' }, 409);
+
+  const checked = await readBoundedImage(c.req.raw);
+  if (!checked.ok) return c.json({ error: checked.error }, checked.status);
+  if (checked.type !== 'image/jpeg')
+    return c.json({ error: 'Thumbnails must be baseline JPEG' }, 415);
+  if (checked.bytes.byteLength > MAX_THUMBNAIL_BYTES)
+    return c.json({ error: 'Thumbnail exceeds size limit' }, 413);
+  const structure = await validateImageStructure(checked.bytes, 'image/jpeg');
+  if (!structure.ok) return c.json({ error: structure.error }, structure.status);
+
+  const put = await c.env.PROPERTY_MEDIA.put(propertyThumbKey(ownerId, mediaId), checked.bytes, {
+    httpMetadata: { contentType: 'image/jpeg' },
+  });
+  if (!put) return c.json({ error: 'Could not save thumbnail' }, 503);
+  return c.json({ ok: true, media_id: mediaId, variant: 'thumb', byte_size: checked.bytes.byteLength }, 201);
+});
+
 // Draft-only photo removal. The metadata row is deleted first so a failed R2
 // delete can never leave a listing pointing at a missing object; the leftover
 // object is recorded for the bounded orphan sweep instead.
@@ -352,6 +489,7 @@ media.delete('/v1/media/properties/:ownerId/:mediaId', async c => {
 
   try {
     await c.env.PROPERTY_MEDIA.delete(row.key);
+    await c.env.PROPERTY_MEDIA.delete(propertyThumbKey(ownerId, mediaId)).catch(() => undefined);
   } catch {
     console.warn('R2_MEDIA_ORPHAN_CLEANUP_REQUIRED');
     return c.json({ ok: true, media_id: mediaId, object_deleted: false }, 202);
