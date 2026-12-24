@@ -1239,7 +1239,7 @@ function PropertyEditor() {
           {[
             { id: 'section-1-basic', label: '1. ข้อมูล & ราคา', isValid: title.trim().length >= 10 && Boolean(price && Number(price) > 0) && Boolean(slug.trim()) },
             { id: 'section-2-location', label: '2. ทำเล (สงขลา)', isValid: Boolean(district && subdistrict) },
-            { id: 'section-3-specs', label: '3. สเปก & จุดเด่น', isValid: Boolean(usableArea || landSize) && description.trim().length >= 30 },
+            { id: 'section-3-specs', label: '3. สเปก & คำอธิบาย', isValid: Boolean(usableArea || landSize) && description.trim().length >= 30 },
             { id: 'section-4-images', label: `4. รูปภาพ (${images.length})`, isValid: images.length > 0 },
             { id: 'section-5-video', label: videoUrl ? '5. วิดีโอพาทัวร์ (มี)' : '5. วิดีโอพาทัวร์', isValid: true },
             { id: 'section-6-agent', label: '6. นายหน้าผู้ดูแล', isValid: Boolean(selectedAgentId) },
@@ -1255,7 +1255,9 @@ function PropertyEditor() {
             </button>
           ))}
         </div>
-
+        <span className={`hidden md:inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums ${requiredPassedCount === requiredItems.length ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}`}>
+          {requiredPassedCount === requiredItems.length ? 'พร้อมบันทึก' : `ครบ ${completionPercentage}%`}
+        </span>
       </div>
 
       {/* Top Header & Fast Actions */}
@@ -1272,7 +1274,7 @@ function PropertyEditor() {
               {editId ? 'แก้ไขอสังหาริมทรัพย์' : 'เพิ่มอสังหาริมทรัพย์ใหม่'}
             </h1>
             <p className="text-xs text-brand-muted">
-              {editId ? 'ปรับปรุงข้อมูลประกาศทรัพย์ให้ทันสมัย' : 'กรอกข้อมูลทรัพย์จริง เพิ่มรูปภาพ แล้วเลือกบันทึกหรือเผยแพร่'}
+              {editId ? 'ปรับปรุงข้อมูลประกาศทรัพย์ให้ทันสมัย' : 'เลือกประเภท กรอกชื่อ-ราคา ทำเล รูปภาพ แล้วกดบันทึกได้ทันที'}
             </p>
           </div>
         </div>
@@ -1312,11 +1314,11 @@ function PropertyEditor() {
                 <h3 className="text-sm font-extrabold text-navy-950 flex items-center space-x-1.5">
                   <span>กรอกจากข้อความที่มีอยู่</span>
                   <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                    แนะนำ
+                    ประหยัดเวลา
                   </span>
                 </h3>
                 <p className="text-[11px] text-gray-500">
-                  วางข้อความจาก LINE หรือโพสต์เดิม แล้วตรวจข้อมูลก่อนบันทึก
+                  วางข้อความจาก LINE หรือโพสต์เดิม ระบบจะช่วยแยกข้อมูลลงช่องให้อัตโนมัติ
                 </p>
               </div>
             </div>
@@ -1361,7 +1363,7 @@ function PropertyEditor() {
                     className="px-4 py-2 bg-navy-950 hover:bg-navy-900 text-gold-400 font-bold text-xs rounded-xl shadow-xs flex items-center space-x-1.5 transition-all cursor-pointer"
                   >
                     <Wand2 className="w-3.5 h-3.5 text-gold-400" />
-                    <span>🪄 ถอดรหัส & กรอกข้อมูลลงฟอร์มอัตโนมัติ</span>
+                    <span>กรอกลงฟอร์มอัตโนมัติ</span>
                   </button>
 
                   <button
@@ -1380,12 +1382,10 @@ function PropertyEditor() {
                       }
                     }}
                     className="px-3 py-2 bg-gold-500 hover:bg-gold-400 text-navy-950 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center space-x-1"
-                    title="วางข้อความที่คัดลอกไว้จากคลิปบอร์ดแล้วถอดรหัสทันที"
+                    title="วางข้อความที่คัดลอกไว้จากคลิปบอร์ดแล้วกรอกลงฟอร์มทันที"
                   >
-                    <span>📋 วางจากคลิปบอร์ด & ถอดรหัส</span>
+                    <span>วางจากคลิปบอร์ด</span>
                   </button>
-
-
                 </div>
 
                 {smartText && (
@@ -1409,13 +1409,77 @@ function PropertyEditor() {
         control.focus();
       }} className="space-y-6">
         {/* Section 1: Basic Information & Price */}
-        <div id="section-1-basic" className="bg-white rounded-2xl p-6 border border-surface-border shadow-xs space-y-4 scroll-mt-28">
+        <div id="section-1-basic" className="bg-white rounded-2xl p-6 border border-surface-border shadow-xs space-y-5 scroll-mt-28">
           <h3 className="font-bold text-navy-950 text-base border-b border-gray-100 pb-3 flex items-center space-x-2">
             <Home className="w-4 h-4 text-gold-600" />
             <span>1. ข้อมูลประกาศและราคา</span>
           </h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* 1-Click Status & Property Type */}
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                สถานะประกาศ *
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setStatus('sale')}
+                  className={`min-h-11 rounded-xl text-xs font-bold transition-all ${
+                    status === 'sale' ? 'bg-navy-950 text-gold-400 shadow-xs' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  สำหรับขาย
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatus('rent')}
+                  className={`min-h-11 rounded-xl text-xs font-bold transition-all ${
+                    status === 'rent' ? 'bg-navy-950 text-gold-400 shadow-xs' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  สำหรับเช่า
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                ประเภทอสังหาริมทรัพย์ *
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                {([
+                  { id: 'house', label: 'บ้าน / ทาวน์โฮม' },
+                  { id: 'land', label: 'ที่ดิน' },
+                  { id: 'commercial', label: 'อาคารพาณิชย์' },
+                  { id: 'condo', label: 'คอนโด' },
+                  { id: 'investment', label: 'ลงทุน' },
+                  { id: 'consignment', label: 'ขายฝาก/จำนอง' },
+                ] as const).map((item) => {
+                  const active = !needsType && propertyType === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => { setPropertyType(item.id); setNeedsType(false); }}
+                      className={`min-h-10 rounded-xl px-2.5 text-xs font-bold transition-all border ${
+                        active
+                          ? 'bg-gold-500 text-navy-950 border-gold-500 shadow-xs'
+                          : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-gold-300 hover:bg-gold-50/50'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {needsType && (
+                <p className="mt-1 text-[11px] font-semibold text-rose-600">กรุณาเลือกประเภททรัพย์ก่อนบันทึก</p>
+              )}
+            </div>
+
+            {/* Title */}
             <div className="sm:col-span-2">
               <div className="flex items-center justify-between mb-1">
                 <label className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
@@ -1442,10 +1506,10 @@ function PropertyEditor() {
               <input
                 type="text"
                 required
-                placeholder="เช่น ขายบ้านเดี่ยว 2 ชั้น โครงการหรู ทำเลควนลัง หาดใหญ่ ใกล้สนามบิน"
+                placeholder="เช่น ขายบ้านเดี่ยว 2 ชั้น ทำเลควนลัง หาดใหญ่ ใกล้สนามบิน"
                 value={title}
                 onChange={(e) => handleTitleChange(e.target.value)}
-                className={`w-full border rounded-xl p-3.5 text-xs text-gray-900 outline-hidden font-semibold text-sm transition-all ${
+                className={`w-full border rounded-xl p-3.5 text-sm text-gray-900 outline-hidden font-semibold transition-all ${
                   title.trim().length >= 10
                     ? 'bg-emerald-50/20 border-emerald-300 focus:bg-white focus:ring-2 focus:ring-emerald-400'
                     : title.trim().length > 0
@@ -1453,61 +1517,10 @@ function PropertyEditor() {
                     : 'bg-gray-50 border-gray-200 focus:bg-white focus:ring-2 focus:ring-gold-500'
                 }`}
               />
-              <p className="text-[11px] text-gray-500 mt-1 flex items-center justify-between">
-                <span>ระบุประเภททรัพย์ จุดเด่น และทำเลหลัก เช่น &quot;ขายบ้านเดี่ยว 2 ชั้น โซน ม.อ. คอหงส์ หาดใหญ่&quot;</span>
-                {title.trim().length < 10 && (
-                  <span className="text-amber-600 font-medium">แนะนำ 10-80 ตัวอักษรเพื่อ SEO</span>
-                )}
-              </p>
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
-                  <span>ชื่อสำรองของลิงก์ (Slug) *</span>
-                  {slug.trim() && !/[/?#\\]/.test(slug) ? (
-                    <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full flex items-center gap-1 border border-emerald-200">
-                      <Check className="w-3 h-3 text-emerald-600" />
-                      <span>ชื่อสำรองถูกต้อง</span>
-                    </span>
-                  ) : (
-                    <span className="text-[10px] bg-rose-100 text-rose-800 font-bold px-2 py-0.5 rounded-full border border-rose-200">
-                      จำเป็น
-                    </span>
-                  )}
-                </label>
-                <button
-                  type="button"
-                  onClick={generateRandomSlug}
-                  className="text-[11px] text-gold-600 hover:text-gold-700 font-semibold flex items-center space-x-1 cursor-pointer"
-                >
-                  <Wand2 className="w-3 h-3" />
-                  <span>สุ่มชื่อสำรองใหม่</span>
-                </button>
-              </div>
-              <input
-                type="text"
-                required
-                placeholder="modern-house-hatyai-01"
-                value={slug}
-                onChange={(e) => { setSlugEdited(true); setSlug(e.target.value); }}
-                className={`w-full border rounded-xl p-3 text-xs text-gray-900 outline-hidden font-mono transition-all ${
-                  slug.trim() && !/[/?#\\]/.test(slug)
-                    ? 'bg-emerald-50/20 border-emerald-300 focus:bg-white focus:ring-2 focus:ring-emerald-400'
-                    : 'bg-gray-50 border-gray-200 focus:bg-white focus:ring-2 focus:ring-gold-500'
-                }`}
-              />
-              <p className="mt-1 text-[11px] text-gray-500">
-                ระบบสร้างลิงก์สั้นจากรหัสทรัพย์ให้อัตโนมัติ ช่องนี้เป็นชื่อสำรองของลิงก์ หากเป็นประกาศเดิมควรเก็บชื่อเดิมไว้เพื่อให้ลิงก์เก่ายังเปิดได้
-              </p>
-              {/[/?#\\]/.test(slug) && (
-                <p className="text-[11px] text-rose-600 font-semibold mt-1">
-                  ✕ ห้ามมีเครื่องหมาย / ? # หรือ \ ในชื่อสำรองของลิงก์
-                </p>
-              )}
-            </div>
-
-            <div>
+            {/* Price */}
+            <div className="sm:col-span-2">
               <div className="flex items-center justify-between mb-1">
                 <label className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
                   <span>ราคา (บาท) *</span>
@@ -1527,10 +1540,10 @@ function PropertyEditor() {
                 type="number" 
                 step="any"
                 required
-                placeholder="เช่น 3890000 หรือ 12000 (กรณีปล่อยเช่า)"
+                placeholder={status === 'rent' ? 'เช่น 12000 (บาท/เดือน)' : 'เช่น 3890000'}
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
-                className={`w-full border rounded-xl p-3 text-xs text-navy-950 font-bold text-sm outline-hidden transition-all ${
+                className={`w-full border rounded-xl p-3.5 text-navy-950 font-bold text-base outline-hidden transition-all ${
                   Number(price) > 0
                     ? 'bg-emerald-50/20 border-emerald-300 focus:bg-white focus:ring-2 focus:ring-emerald-400'
                     : 'bg-gray-50 border-gray-200 focus:bg-white focus:ring-2 focus:ring-gold-500'
@@ -1551,53 +1564,65 @@ function PropertyEditor() {
                   </div>
                 </div>
               )}
-
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">
-                ประเภทอสังหาริมทรัพย์ *
-              </label>
-              <select
-                value={needsType ? '' : propertyType}
-                onChange={(e) => { setPropertyType(e.target.value as PropertyType); setNeedsType(false); }}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs text-gray-900 font-medium focus:bg-white focus:ring-2 focus:ring-gold-500 outline-hidden"
-              >
-                {needsType && <option value="" disabled>เลือกประเภททรัพย์</option>}
-                <option value="house">บ้านเดี่ยว / ทาวน์โฮม / บ้านแฝด</option>
-                <option value="condo">คอนโดมิเนียม</option>
-                <option value="land">ที่ดินเปล่า / ที่ดินจัดสรร</option>
-                <option value="commercial">อาคารพาณิชย์ / ตึกแถว / โฮมออฟฟิศ</option>
-                <option value="investment">อสังหาฯ เพื่อการลงทุน (อพาร์ทเม้นท์/โรงแรม)</option>
-                <option value="consignment">ขายฝาก / จำนองดอกเบี้ยต่ำ</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">
-                สถานะประกาศ *
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setStatus('sale')}
-                  className={`py-2.5 rounded-xl text-xs font-bold transition-all ${
-                    status === 'sale' ? 'bg-navy-950 text-gold-400 shadow-xs' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+            {/* Technical Slug tucked in collapsible details (auto-generated from title) */}
+            <details className="sm:col-span-2 group rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-slate-600 [&::-webkit-details-marker]:hidden">
+                <span className="flex items-center gap-2 min-w-0">
+                  <span>ตั้งค่าลิงก์สำรอง (Slug)</span>
+                  <span className="truncate font-mono text-[11px] font-normal text-slate-400">
+                    {slug.trim() ? `/${slug.trim()}` : 'สร้างอัตโนมัติจากชื่อประกาศ'}
+                  </span>
+                </span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="mt-3 pt-3 border-t border-slate-200/80">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+                    <span>ชื่อสำรองของลิงก์ (Slug) *</span>
+                    {slug.trim() && !/[/?#\\]/.test(slug) ? (
+                      <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full flex items-center gap-1 border border-emerald-200">
+                        <Check className="w-3 h-3 text-emerald-600" />
+                        <span>ถูกต้อง</span>
+                      </span>
+                    ) : (
+                      <span className="text-[10px] bg-rose-100 text-rose-800 font-bold px-2 py-0.5 rounded-full border border-rose-200">
+                        จำเป็น
+                      </span>
+                    )}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={generateRandomSlug}
+                    className="text-[11px] text-gold-600 hover:text-gold-700 font-semibold flex items-center space-x-1 cursor-pointer"
+                  >
+                    <Wand2 className="w-3 h-3" />
+                    <span>สุ่มใหม่</span>
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  required
+                  placeholder="modern-house-hatyai-01"
+                  value={slug}
+                  onChange={(e) => { setSlugEdited(true); setSlug(e.target.value); }}
+                  className={`w-full border rounded-xl p-3 text-xs text-gray-900 outline-hidden font-mono transition-all ${
+                    slug.trim() && !/[/?#\\]/.test(slug)
+                      ? 'bg-white border-emerald-300 focus:ring-2 focus:ring-emerald-400'
+                      : 'bg-white border-gray-200 focus:ring-2 focus:ring-gold-500'
                   }`}
-                >
-                  สำหรับขาย
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStatus('rent')}
-                  className={`py-2.5 rounded-xl text-xs font-bold transition-all ${
-                    status === 'rent' ? 'bg-navy-950 text-gold-400 shadow-xs' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                  }`}
-                >
-                  สำหรับเช่า
-                </button>
+                />
+                <p className="mt-1 text-[11px] text-gray-500">
+                  ระบบสร้างลิงก์ให้อัตโนมัติ ไม่จำเป็นต้องแก้ไข (ประกาศเดิมควรเก็บชื่อเดิมไว้เพื่อให้ลิงก์เก่ายังเปิดได้)
+                </p>
+                {/[/?#\\]/.test(slug) && (
+                  <p className="text-[11px] text-rose-600 font-semibold mt-1">
+                    ✕ ห้ามมีเครื่องหมาย / ? # หรือ \ ในชื่อสำรองของลิงก์
+                  </p>
+                )}
               </div>
-            </div>
+            </details>
           </div>
         </div>
 
@@ -2067,113 +2092,184 @@ function PropertyEditor() {
         </div>
 
         {/* Section 3: Property Specs & Features */}
-        <div id="section-3-specs" className="bg-white rounded-2xl p-6 border border-surface-border shadow-xs space-y-4 scroll-mt-28">
+        <div id="section-3-specs" className="bg-white rounded-2xl p-6 border border-surface-border shadow-xs space-y-5 scroll-mt-28">
           <h3 className="font-bold text-navy-950 text-base border-b border-gray-100 pb-3 flex items-center space-x-2">
             <Maximize className="w-4 h-4 text-gold-600" />
             <span>3. รายละเอียดและสิ่งอำนวยความสะดวก</span>
           </h3>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1 flex items-center space-x-1">
-                <Bed className="w-3.5 h-3.5 text-gold-600" />
-                <span>ห้องนอน</span>
-              </label>
-              <input
-                type="number"
-                min="0"
-                value={bedrooms}
-                onChange={(e) => setBedrooms(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs font-semibold text-navy-950"
-              />
+          {/* Land Size + Instant ไร่ / งาน / ตร.ว. Converter */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="sm:col-span-5">
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  เนื้อที่ดินรวม (ตร.ว.)
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  placeholder="เช่น 60 หรือ 400"
+                  value={landSize}
+                  onChange={(e) => setLandSize(e.target.value)}
+                  className="w-full bg-white border border-gray-200 rounded-xl p-3 text-sm font-bold text-navy-950 focus:ring-2 focus:ring-gold-500 outline-hidden"
+                />
+              </div>
+              <div className="sm:col-span-7">
+                <span className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  หรือกรอกเป็น ไร่ – งาน – ตร.ว. (คำนวณให้อัตโนมัติ)
+                </span>
+                {(() => {
+                  const totalSqw = Math.max(0, Number(landSize) || 0);
+                  const curRai = Math.floor(totalSqw / 400);
+                  const curNgan = Math.floor((totalSqw % 400) / 100);
+                  const curWah = +(totalSqw % 100).toFixed(2);
+                  const updateFromThai = (r: number, n: number, w: number) => {
+                    const next = Math.max(0, r) * 400 + Math.max(0, n) * 100 + Math.max(0, w);
+                    setLandSize(next > 0 ? String(+next.toFixed(2)) : '');
+                  };
+                  return (
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="relative">
+                        <input
+                          type="number"
+                          min="0"
+                          aria-label="จำนวนไร่"
+                          value={totalSqw > 0 ? curRai : ''}
+                          placeholder="0"
+                          onChange={(e) => updateFromThai(Number(e.target.value) || 0, curNgan, curWah)}
+                          className="w-full bg-white border border-gray-200 rounded-xl py-2.5 pl-3 pr-9 text-xs font-bold text-navy-950"
+                        />
+                        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">ไร่</span>
+                      </div>
+                      <div className="relative">
+                        <input
+                          type="number"
+                          min="0"
+                          max="3"
+                          aria-label="จำนวนงาน"
+                          value={totalSqw > 0 ? curNgan : ''}
+                          placeholder="0"
+                          onChange={(e) => updateFromThai(curRai, Number(e.target.value) || 0, curWah)}
+                          className="w-full bg-white border border-gray-200 rounded-xl py-2.5 pl-3 pr-10 text-xs font-bold text-navy-950"
+                        />
+                        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">งาน</span>
+                      </div>
+                      <div className="relative">
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          aria-label="จำนวนตารางวา"
+                          value={totalSqw > 0 ? curWah : ''}
+                          placeholder="0"
+                          onChange={(e) => updateFromThai(curRai, curNgan, Number(e.target.value) || 0)}
+                          className="w-full bg-white border border-gray-200 rounded-xl py-2.5 pl-3 pr-10 text-xs font-bold text-navy-950"
+                        />
+                        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">ตร.ว.</span>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
             </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1 flex items-center space-x-1">
-                <Bath className="w-3.5 h-3.5 text-gold-600" />
-                <span>ห้องน้ำ</span>
-              </label>
-              <input
-                type="number"
-                min="0"
-                value={bathrooms}
-                onChange={(e) => setBathrooms(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs font-semibold text-navy-950"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1 flex items-center space-x-1">
-                <Car className="w-3.5 h-3.5 text-gold-600" />
-                <span>ที่จอดรถ</span>
-              </label>
-              <input
-                type="number"
-                min="0"
-                value={parking}
-                onChange={(e) => setParking(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs font-semibold text-navy-950"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">
-                เนื้อที่ดิน (ตร.ว.)
-              </label>
-              <input
-                type="number"
-                step="any"
-                min="0"
-                value={landSize}
-                onChange={(e) => setLandSize(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs font-semibold text-navy-950"
-              />
-              {Number(landSize) > 0 && Number(landSize) <= 1e9 && (
-                <div className="text-[10px] text-gray-500 mt-1 font-medium">
-                  {landLabel(Number(landSize))} · {formatQuantity(Number(landSize) * 4)} ตร.ม.
-                </div>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">
-                พื้นที่ใช้สอย (ตร.ม.)
-              </label>
-              <input
-                type="number"
-                step="any"
-                min="0"
-                value={usableArea}
-                onChange={(e) => setUsableArea(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs font-semibold text-navy-950"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">
-                ปีที่สร้างเสร็จ
-              </label>
-              <input
-                type="text"
-                value={yearBuilt}
-                onChange={(e) => setYearBuilt(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs font-semibold text-navy-950"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-gray-700 mb-1">
-                สภาพเฟอร์นิเจอร์และการตกแต่ง
-              </label>
-              <input
-                type="text"
-                placeholder="เช่น ตกแต่งครบพร้อมอยู่ (Fully Furnished), บ้านเปล่า"
-                value={furniture}
-                onChange={(e) => setFurniture(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs text-navy-950"
-              />
-            </div>
+            {Number(landSize) > 0 && Number(landSize) <= 1e9 && (
+              <p className="text-xs text-gold-800 font-semibold">
+                สรุปขนาดที่ดิน: {landLabel(Number(landSize))} · เท่ากับ {formatQuantity(Number(landSize) * 4)} ตร.ม.
+              </p>
+            )}
           </div>
+
+          {/* Building / Room Specs: always open for buildings, collapsible for empty land */}
+          <details open={propertyType !== 'land'} className="group rounded-2xl border border-slate-200 bg-white">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-xs font-bold text-navy-950 [&::-webkit-details-marker]:hidden">
+              <span>{propertyType === 'land' ? 'ข้อมูลอาคาร / ห้อง (กรอกเฉพาะกรณีมีสิ่งปลูกสร้างบนที่ดิน)' : 'ข้อมูลห้องและตัวอาคาร'}</span>
+              <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-slate-100 p-4">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1 flex items-center space-x-1">
+                  <Bed className="w-3.5 h-3.5 text-gold-600" />
+                  <span>ห้องนอน</span>
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={bedrooms}
+                  onChange={(e) => setBedrooms(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs font-semibold text-navy-950"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1 flex items-center space-x-1">
+                  <Bath className="w-3.5 h-3.5 text-gold-600" />
+                  <span>ห้องน้ำ</span>
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={bathrooms}
+                  onChange={(e) => setBathrooms(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs font-semibold text-navy-950"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1 flex items-center space-x-1">
+                  <Car className="w-3.5 h-3.5 text-gold-600" />
+                  <span>ที่จอดรถ</span>
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={parking}
+                  onChange={(e) => setParking(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs font-semibold text-navy-950"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  พื้นที่ใช้สอย (ตร.ม.)
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={usableArea}
+                  onChange={(e) => setUsableArea(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs font-semibold text-navy-950"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  ปีที่สร้างเสร็จ
+                </label>
+                <input
+                  type="text"
+                  placeholder="เช่น 2566"
+                  value={yearBuilt}
+                  onChange={(e) => setYearBuilt(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs font-semibold text-navy-950"
+                />
+              </div>
+
+              <div className="col-span-2 sm:col-span-3">
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  สภาพเฟอร์นิเจอร์และการตกแต่ง
+                </label>
+                <input
+                  type="text"
+                  placeholder="เช่น แต่งครบพร้อมอยู่, บ้านเปล่า, บิ้วท์อินบางส่วน"
+                  value={furniture}
+                  onChange={(e) => setFurniture(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs text-navy-950"
+                />
+              </div>
+            </div>
+          </details>
 
           {/* Description with AI Assistant Toolbar */}
           <div className="space-y-2 pt-2 border-t border-gray-100">
@@ -2936,50 +3032,97 @@ function PropertyEditor() {
         </div>
 
         {/* Section 7: Agent Internal Notes (บันทึกภายในเฉพาะนายหน้า & แอดมิน - ไม่แสดงต่อสาธารณะ) */}
-        <div id="section-7-internal-notes" className="bg-linear-to-br/srgb from-amber-50/90 via-orange-50/40 to-amber-50/90 rounded-2xl p-6 border-2 border-amber-300/80 shadow-xs space-y-4 scroll-mt-28">
-          <div className="border-b border-amber-200 pb-3 flex flex-wrap items-center justify-between gap-2">
+        <details id="section-7-internal-notes" open={Boolean(internalNotes.trim())} className="group bg-amber-50/70 rounded-2xl p-5 sm:p-6 border border-amber-300/80 shadow-xs scroll-mt-28">
+          <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
             <h3 className="font-extrabold text-navy-950 text-base flex items-center space-x-2">
               <ShieldAlert className="w-5 h-5 text-amber-700 shrink-0" />
               <span>7. บันทึกภายในทีม</span>
+              <span className="px-2.5 py-0.5 bg-amber-200/80 text-amber-950 border border-amber-300 rounded-full text-[11px] font-bold">
+                เฉพาะทีมงาน
+              </span>
             </h3>
-            <span className="px-3 py-1 bg-amber-200 text-amber-950 border border-amber-400 rounded-full text-[11px] font-black flex items-center gap-1 shadow-2xs">
-              เฉพาะทีมงาน
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+              <span>{internalNotes.trim() ? 'มีบันทึกแล้ว' : 'เพิ่มบันทึกส่วนตัว (ไม่แสดงบนเว็บ)'}</span>
+              <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
             </span>
-          </div>
+          </summary>
 
-          <p className="text-xs text-amber-900 leading-relaxed font-medium">
-            พื้นที่สำหรับบันทึกข้อมูลส่วนตัวของทรัพย์ เช่น ประวัติการต่อรองราคา, เบอร์ติดต่อเจ้าของบ้านจริง, เงื่อนไขพิเศษของเจ้าของ, ตำหนิภายในทรัพย์ หรือบันทึกนัดหมาย <strong>ข้อมูลนี้จะถูกเก็บเป็นความลับและแสดงให้เห็นเฉพาะนายหน้าและแอดมินในหลังบ้านเท่านั้น</strong>
-          </p>
-
-          <div>
-            <label className="block text-xs font-bold text-navy-950 mb-1.5 flex items-center space-x-1.5">
-              <FileText className="w-4 h-4 text-amber-700" />
-              <span>บันทึกภายใน</span>
-            </label>
-            <textarea
-              rows={4}
-              value={internalNotes}
-              onChange={(e) => setInternalNotes(e.target.value)}
-              placeholder="เช่น เจ้าของยอมลดราคาได้สุด 3.5 ล้านบาท, สัญญาแต่งตั้งถึง ธ.ค. 2569, กุญแจบ้านอยู่ที่นายหน้าคุณเบนซ์, สภาพหลังคาต้องซ่อมแซมจุดรั่ว..."
-              className="w-full bg-white border border-amber-300 rounded-xl p-3.5 text-xs text-navy-950 font-medium focus:ring-2 focus:ring-amber-500 focus:border-transparent outline-hidden transition-all inset-shadow-sm leading-relaxed"
-            />
+          <div className="mt-4 pt-4 border-t border-amber-200/80 space-y-3">
+            <p className="text-xs text-amber-900 leading-relaxed">
+              เก็บข้อมูลเฉพาะทีมงาน เช่น เบอร์เจ้าของจริง ราคาต่ำสุดที่เจ้าของรับได้ หรือเงื่อนไขพิเศษ (ไม่แสดงต่อลูกค้า)
+            </p>
+            <div>
+              <label className="block text-xs font-bold text-navy-950 mb-1.5 flex items-center space-x-1.5">
+                <FileText className="w-4 h-4 text-amber-700" />
+                <span>บันทึกภายใน</span>
+              </label>
+              <textarea
+                rows={4}
+                value={internalNotes}
+                onChange={(e) => setInternalNotes(e.target.value)}
+                placeholder="เช่น เจ้าของยอมลดราคาได้สุด 3.5 ล้านบาท, สัญญาแต่งตั้งถึง ธ.ค. 2569, กุญแจอยู่ที่นายหน้า..."
+                className="w-full bg-white border border-amber-300 rounded-xl p-3.5 text-xs text-navy-950 font-medium focus:ring-2 focus:ring-amber-500 focus:border-transparent outline-hidden transition-all inset-shadow-sm leading-relaxed"
+              />
+            </div>
           </div>
-        </div>
+        </details>
 
         {/* Sticky Bottom Actions Bar */}
-        <div className="sticky bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] z-40 bg-navy-950/95 backdrop-blur-md rounded-2xl p-4 border border-navy-800 shadow-2xl flex flex-wrap items-center justify-between gap-3">
-          <Link
-            href="/admin/properties"
-            className="px-5 py-2.5 rounded-xl border border-navy-700 text-gray-300 hover:text-white text-xs font-bold hover:bg-navy-900 transition-colors"
-          >
-            ยกเลิก
-          </Link>
+        <div className="sticky bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] z-40 bg-navy-950/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-navy-800 shadow-2xl flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/admin/properties"
+              className="px-4 py-2 rounded-xl border border-navy-700 text-gray-300 hover:text-white text-xs font-bold hover:bg-navy-900 transition-colors"
+            >
+              ยกเลิก
+            </Link>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={published}
+              onClick={() => setPublished(value => !value)}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold border transition-colors ${
+                published
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                  : 'bg-navy-900 text-slate-300 border-navy-700 hover:border-slate-500'
+              }`}
+            >
+              <span className={`h-2 w-2 rounded-full ${published ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+              <span>{published ? 'เผยแพร่ขึ้นเว็บ' : 'ฉบับร่าง'}</span>
+            </button>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={featured}
+              onClick={() => setFeatured(value => !value)}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold border transition-colors ${
+                featured
+                  ? 'bg-gold-500/20 text-gold-300 border-gold-500/40'
+                  : 'bg-navy-900 text-slate-300 border-navy-700 hover:border-slate-500'
+              }`}
+            >
+              <Sparkles className={`h-3.5 w-3.5 ${featured ? 'text-gold-400' : 'text-slate-500'}`} />
+              <span>ทรัพย์เด่น</span>
+            </button>
+          </div>
 
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center gap-2 sm:gap-3 ml-auto">
+            {(() => {
+              const firstMissing = requiredItems.find(item => !item.isValid);
+              return firstMissing ? (
+                <button
+                  type="button"
+                  onClick={() => handleScrollToSection(firstMissing.targetElementId)}
+                  className="hidden sm:inline-flex items-center gap-1 rounded-xl bg-amber-500/20 border border-amber-400/30 px-3 py-2 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/30"
+                >
+                  <span>ขาด: {firstMissing.label}</span>
+                </button>
+              ) : null;
+            })()}
             <button
               type="submit"
               disabled={submitting}
-              className="px-4 sm:px-7 py-3 bg-linear-to-r/srgb from-gold-500 to-gold-400 hover:from-gold-400 hover:to-gold-300 text-navy-950 rounded-xl text-xs font-extrabold shadow-lg transition-all active:scale-95 flex items-center space-x-2 disabled:opacity-50"
+              className="px-4 sm:px-7 py-2.5 sm:py-3 bg-linear-to-r/srgb from-gold-500 to-gold-400 hover:from-gold-400 hover:to-gold-300 text-navy-950 rounded-xl text-xs font-extrabold shadow-lg transition-all active:scale-95 flex items-center space-x-2 disabled:opacity-50"
             >
               {submitting ? (
                 <>
