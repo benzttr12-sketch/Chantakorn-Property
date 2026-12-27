@@ -46,13 +46,6 @@ import {
 const QuickPropertyModal = dynamic(() => import('@/components/admin/QuickPropertyModal'), {
   ssr: false,
 });
-const PropertyHistoryModal = dynamic(() => import('@/components/admin/PropertyHistoryModal'), {
-  ssr: false,
-});
-const AdminLandsMapsOverlayModal = dynamic(
-  () => import('@/components/admin/AdminLandsMapsOverlayModal'),
-  { ssr: false },
-);
 const PropertyBroadcastModal = dynamic(() => import('@/components/admin/PropertyBroadcastModal'), {
   ssr: false,
 });
@@ -168,14 +161,6 @@ function PropertiesContent() {
     }
   };
 
-  // Property History Modal State
-  const [historyModalProperty, setHistoryModalProperty] = useState<Property | null>(null);
-  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
-
-  // DOL LandsMaps Overlay Modal State
-  const [landsMapsModalProperty, setLandsMapsModalProperty] = useState<Property | null>(null);
-  const [isLandsMapsModalOpen, setIsLandsMapsModalOpen] = useState(false);
-
   // Manual property broadcast to all OA followers.
   const [lineModalProperty, setLineModalProperty] = useState<Property | null>(null);
   const [isLineModalOpen, setIsLineModalOpen] = useState(false);
@@ -191,16 +176,6 @@ function PropertiesContent() {
 
   const handleOpenFacebookModal = (prop: Property) => {
     setFacebookModalProperty(prop);
-  };
-
-  const handleOpenHistory = (prop: Property) => {
-    setHistoryModalProperty(prop);
-    setIsHistoryModalOpen(true);
-  };
-
-  const handleOpenLandsMapsOverlay = (prop: Property) => {
-    setLandsMapsModalProperty(prop);
-    setIsLandsMapsModalOpen(true);
   };
 
   // Collapsible Row Expansion State (Default Collapsed, Click Row to Expand Agent Notes & History)
@@ -1140,8 +1115,6 @@ function PropertiesContent() {
               copiedId={copiedId}
               onCopySnippet={handleCopySnippet}
               copiedSnippetId={copiedSnippetId}
-              onOpenLandsMaps={handleOpenLandsMapsOverlay}
-              onOpenHistoryModal={handleOpenHistory}
               onOpenLineModal={handleOpenLineModal}
               onOpenFacebookModal={handleOpenFacebookModal}
               onDuplicate={handleDuplicate}
@@ -1249,27 +1222,6 @@ function PropertiesContent() {
             setTimeout(() => setDuplicateSuccessMessage(null), 5000);
             loadData();
           }}
-        />
-      )}
-
-      {/* Property History & Audit Trail Modal */}
-      {isHistoryModalOpen && (
-        <PropertyHistoryModal
-          isOpen={isHistoryModalOpen}
-          onClose={() => setIsHistoryModalOpen(false)}
-          property={historyModalProperty}
-          onRefreshProperty={loadData}
-        />
-      )}
-
-      {/* DOL LandsMaps Integration Overlay Modal */}
-      {isLandsMapsModalOpen && (
-        <AdminLandsMapsOverlayModal
-          isOpen={isLandsMapsModalOpen}
-          onClose={() => setIsLandsMapsModalOpen(false)}
-          property={landsMapsModalProperty}
-          allProperties={properties}
-          onPropertyUpdated={loadData}
         />
       )}
 

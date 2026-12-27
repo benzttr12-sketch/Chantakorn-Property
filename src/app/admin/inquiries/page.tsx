@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import Link from 'next/link';
 import {
   MessageSquare,
   Phone,
@@ -12,8 +11,6 @@ import {
   Copy,
   Check,
   RotateCcw,
-  Sparkles,
-  Layers,
   Loader2,
   ChevronDown,
   UserRound,
@@ -490,27 +487,6 @@ function InquiriesContent() {
                       </p>
                     )}
                   </div>
-                  <details className="rounded-xl border border-slate-100">
-                    <summary className="min-h-11 cursor-pointer px-3 py-3 text-sm font-medium text-slate-600">
-                      เครื่องมือเพิ่มเติม
-                    </summary>
-                    <div className="space-y-1 border-t border-slate-100 p-2">
-                      <Link
-                        href={`/admin/automation?tab=leads&inquiryId=${encodeURIComponent(inquiry.id)}`}
-                        className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-navy-950 hover:bg-slate-50"
-                      >
-                        <Sparkles className="h-4 w-4 shrink-0 text-gold-600" />
-                        จับคู่ทรัพย์ด้วย AI
-                      </Link>
-                      <Link
-                        href="/admin/work-phases"
-                        className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-navy-950 hover:bg-slate-50"
-                      >
-                        <Layers className="h-4 w-4 shrink-0 text-gold-600" />
-                        ติดตามเฟสงาน
-                      </Link>
-                    </div>
-                  </details>
                 </div>
               </div>
             </article>

@@ -30,35 +30,33 @@ function nodes(node) {
   if (Array.isArray(node)) return node.flatMap(nodes);
   return [node, ...node.children.flatMap(nodes)];
 }
-function text(node) {
-  if (node == null || typeof node === 'boolean') return '';
-  if (typeof node !== 'object') return String(node);
-  return (Array.isArray(node) ? node : node.children).map(text).join('');
-}
 function render(pathname, role = 'ADMIN', pendingCount = 0, onNavigate = () => {}) {
   return AdminNavigation({ pathname, role, pendingCount, onNavigate });
 }
 
-test('daily work stays visible while all other business pages remain in two native disclosure groups', () => {
+test('streamlined navigation shows all core admin pages directly without collapsed accordions', () => {
   const output = render('/admin/properties/new');
-  const disclosures = nodes(output).filter(node => node.type === 'details');
-  assert.equal(disclosures.length, 2);
-  assert.ok(disclosures.every(node => node.props.open === false));
-  const groupedLinks = disclosures.flatMap(nodes).filter(node => node.type === 'Link').map(node => node.props.href);
-  assert.deepEqual(nodes(output).filter(node => node.type === 'Link' && !groupedLinks.includes(node.props.href)).map(node => node.props.href), ['/admin', '/admin/properties', '/admin/inquiries']);
-  assert.deepEqual(groupedLinks, ['/admin/valuation', '/admin/work-phases', '/admin/automation', '/admin/portfolio', '/admin/agents', '/admin/reviews', '/admin/users', '/admin/settings']);
-  assert.ok(disclosures.every(node => nodes(node).some(child => child.type === 'summary' && /min-h-11/.test(child.props.className))));
+  assert.equal(nodes(output).filter(node => node.type === 'details').length, 0);
+  const hrefs = nodes(output).filter(node => node.type === 'Link').map(node => node.props.href);
+  assert.deepEqual(hrefs, [
+    '/admin',
+    '/admin/properties',
+    '/admin/inquiries',
+    '/admin/automation',
+    '/admin/portfolio',
+    '/admin/agents',
+    '/admin/users',
+    '/admin/settings',
+  ]);
+  assert.equal(getAdminPageTitle('/admin/properties/new'), 'เพิ่มหรือแก้ไขทรัพย์');
 });
 
-test('nested tool and settings routes open their own group and identify the active destination', () => {
-  for (const [pathname, destination, title, group] of [
-    ['/admin/valuation/detail', '/admin/valuation', 'ประเมินราคา / LandsMaps', 'เครื่องมือธุรกิจ'],
-    ['/admin/settings/line', '/admin/settings', 'ตั้งค่าระบบ', 'ทีมและเว็บไซต์'],
+test('nested routes identify the active destination and page title', () => {
+  for (const [pathname, destination, title] of [
+    ['/admin/settings/line', '/admin/settings', 'ตั้งค่า LINE'],
+    ['/admin/properties/new', '/admin/properties', 'เพิ่มหรือแก้ไขทรัพย์'],
   ]) {
     const output = render(pathname);
-    const open = nodes(output).filter(node => node.type === 'details' && node.props.open);
-    assert.equal(open.length, 1);
-    assert.ok(text(nodes(open[0]).find(node => node.type === 'summary')).includes(group));
     const selected = nodes(output).filter(node => node.type === 'Link' && node.props['aria-current']);
     assert.equal(selected.length, 1);
     assert.equal(selected[0].props.href, destination);
@@ -66,6 +64,7 @@ test('nested tool and settings routes open their own group and identify the acti
     assert.equal(getAdminPageTitle(pathname), title);
   }
   assert.equal(nodes(render('/admin/automation')).find(node => node.type === 'Link' && node.props.href === '/admin/automation').props['aria-current'], 'page');
+  assert.equal(getAdminPageTitle('/admin/automation'), 'ช่วยเขียนโพสต์');
   assert.equal(getAdminPageTitle('/admin/profile'), 'โปรไฟล์ของฉัน');
 });
 
@@ -80,8 +79,6 @@ test('agent navigation retains inquiry count and hides administrator pages', () 
   assert.ok(nodes(inquiries).some(node => node.props['aria-label'] === '12 รายการใหม่'));
   inquiries.props.onClick();
   assert.equal(navigations, 1);
-  const team = nodes(output).find(node => node.type === 'details' && text(node).includes('ทีมและเว็บไซต์'));
-  assert.ok(nodes(team).some(node => node.props['aria-label'] === '3 เมนู'));
 });
 
 test('portfolio management is active for administrators and unavailable in static exports', () => {
