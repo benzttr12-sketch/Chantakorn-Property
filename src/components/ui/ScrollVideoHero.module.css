@@ -3,11 +3,8 @@
   isolation: isolate;
   display: grid;
   align-items: center;
-  min-height: clamp(29rem, 52svh, 33.75rem);
   overflow: clip;
-  background:
-    radial-gradient(ellipse at 34% 105%, #153e48, transparent 64%),
-    #072431;
+  background: #071f2b;
 }
 
 .media {
@@ -94,7 +91,7 @@
 .play {
   position: absolute;
   right: max(2rem, (100% - 76rem) / 2);
-  bottom: 7.25rem;
+  bottom: 8rem;
   display: inline-flex;
   gap: .55rem;
   min-height: 2.875rem;
@@ -114,40 +111,13 @@
 .play:hover { background: #0b2334; }
 .stage .play:focus-visible { outline: 3px solid #ffe1a3; outline-offset: 4px; }
 
-/* Offset brass arch frames the photo and the video in the same crop. */
+/* Fade the left edge of the house into the background without cropping its roof on wide screens. */
 @media (min-width: 900px) {
-  .stage {
-    --inset: calc(50% - min(3.5vw, 3rem));
-    --curve: clamp(10rem, 17vw, 19rem);
-  }
-
-  .stage::before {
-    content: '';
-    position: absolute;
-    inset: -1.125rem -2px -1px calc(var(--inset) - 1.125rem);
-    border: 1px solid rgb(233 198 134 / 65%);
-    border-top-left-radius: calc(var(--curve) + 1.125rem);
-    pointer-events: none;
-    z-index: -1;
-  }
-
-  .stage::after {
-    content: '';
-    position: absolute;
-    inset: 0 55% 0 0;
-    pointer-events: none;
-    z-index: -1;
-    background: repeating-radial-gradient(ellipse 85% 95% at 0 100%, transparent 0 21px, rgb(235 205 147 / 14%) 22px 22.5px, transparent 23px 32px);
-    mask-image: linear-gradient(65deg, #000, transparent 52%);
-  }
-
-  .media {
-    left: var(--inset);
-    border-top-left-radius: var(--curve);
-  }
-
+  .media { left: 22%; }
   .media::after {
-    background: linear-gradient(0deg, rgb(2 19 25 / 45%), transparent 44%);
+    background:
+      linear-gradient(90deg, #071f2b, rgb(7 31 43 / 82%) 14%, rgb(7 31 43 / 18%) 51%, transparent 78%),
+      linear-gradient(0deg, rgb(2 19 25 / 50%), transparent 48%);
   }
 }
 
@@ -157,14 +127,10 @@
 }
 
 @media (max-width: 639px) {
-  .stage {
-    align-items: end;
-    min-height: clamp(23rem, 48svh, 28rem);
-  }
-
   .media::after {
-    background: linear-gradient(0deg, rgb(3 16 25 / 96%), rgb(3 16 25 / 66%) 56%, transparent 95%),
-      linear-gradient(90deg, rgb(3 16 25 / 48%), transparent 85%);
+    background:
+      linear-gradient(90deg, rgb(3 20 30 / 72%), rgb(3 20 30 / 40%) 60%, transparent),
+      linear-gradient(0deg, #071f2b, rgb(3 20 30 / 28%) 60%, rgb(3 20 30 / 20%));
   }
 
   .drawing { mask-image: linear-gradient(to bottom, #000 36%, transparent 62%); }

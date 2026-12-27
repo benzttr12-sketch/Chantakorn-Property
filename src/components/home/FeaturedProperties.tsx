@@ -12,10 +12,10 @@ const MORE_COUNT = 6;
 const GROUP_PREVIEW_COUNT = 3;
 
 const CATEGORY_SECTIONS = [
-  { id: 'house', label: 'บ้าน / ทาวน์โฮม', subtitle: 'บ้านเดี่ยวและทาวน์โฮมพร้อมอยู่', icon: Home },
-  { id: 'land', label: 'ที่ดิน', subtitle: 'ที่ดินเปล่าและแปลงสวยทำเลศักยภาพ', icon: Trees },
-  { id: 'commercial', label: 'อาคารพาณิชย์', subtitle: 'อาคารพาณิชย์และพื้นที่ทำธุรกิจ', icon: Store },
-  { id: 'condo', label: 'คอนโด', subtitle: 'คอนโดมิเนียมใจกลางเมืองและทำเลเดินทางสะดวก', icon: Building },
+  { id: 'house', label: 'บ้าน / ทาวน์โฮม', icon: Home },
+  { id: 'land', label: 'ที่ดิน', icon: Trees },
+  { id: 'commercial', label: 'อาคารพาณิชย์', icon: Store },
+  { id: 'condo', label: 'คอนโด', icon: Building },
 ] as const;
 
 const FILTER_TABS = [
@@ -70,6 +70,7 @@ export default function FeaturedProperties() {
   const [activeCategory, setActiveCategory] = useState('all');
   const [sort, setSort] = useState('featured');
   const [visibleLimit, setVisibleLimit] = useState(INITIAL_COUNT);
+  const categoriesRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -97,6 +98,14 @@ export default function FeaturedProperties() {
     if (category === activeCategory) return;
     setActiveCategory(category);
     setVisibleLimit(INITIAL_COUNT);
+  }
+
+  function expandCategory(category: string) {
+    selectCategory(category);
+    // The group link disappears when the grid switches to a single category.
+    const tab = categoriesRef.current?.querySelector<HTMLButtonElement>(`[data-category="${category}"]`);
+    tab?.focus({ preventScroll: true });
+    tab?.scrollIntoView({ block: 'start', inline: 'nearest' });
   }
 
   useEffect(() => {
@@ -127,8 +136,6 @@ export default function FeaturedProperties() {
     const groups: Array<{
       id: string;
       label: string;
-      subtitle: string;
-      icon: typeof Home;
       items: Property[];
       filterable: boolean;
     }> = [];
@@ -151,8 +158,6 @@ export default function FeaturedProperties() {
       groups.push({
         id: 'other',
         label: 'ทรัพย์ประเภทอื่น',
-        subtitle: 'ทรัพย์ลงทุนและรายการพิเศษอื่นๆ',
-        icon: Building,
         items: otherItems,
         filterable: false,
       });
@@ -166,24 +171,13 @@ export default function FeaturedProperties() {
   const activeLabel = FILTER_TABS.find(tab => tab.id === activeCategory)?.label || 'ทั้งหมด';
 
   return (
-    <section id="home-properties" aria-labelledby="home-properties-title" className="relative scroll-mt-24 pb-10 pt-8 md:pb-16 md:pt-12">
+    <section id="home-properties" aria-labelledby="home-properties-title" className="relative pb-10 pt-5 md:pb-14 md:pt-8">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-2 sm:mb-5">
-          <div>
-            <p aria-hidden="true" className="mb-1 flex items-center gap-2 text-[10px] font-semibold tracking-[0.2em] text-[#876128] sm:text-xs">
-              <span className="h-px w-7 bg-[#b18a4c]" /> PROPERTY COLLECTION
-            </p>
-            <h2 id="home-properties-title" className="text-2xl font-semibold tracking-tight text-[#092937] sm:text-4xl">
-              ทรัพย์เด่นแยกตามประเภท
-            </h2>
-          </div>
-          <Link href="/properties" className="home-section-link">
-            ดูทรัพย์ทั้งหมด<ArrowUpRight aria-hidden="true" className="size-4" />
-          </Link>
-        </div>
-
-        <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 lg:mb-6 lg:gap-x-5 lg:gap-y-1">
-          <div id="home-categories" role="group" aria-label="เลือกประเภททรัพย์" className="no-scrollbar col-span-full -mx-4 flex min-w-0 items-center gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:px-1 lg:col-span-1">
+        <div className="mb-3 grid grid-cols-[1fr_auto_auto] items-center gap-x-2 gap-y-1 sm:mb-5 sm:gap-x-5 sm:gap-y-2 xl:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
+          <h2 id="home-properties-title" className="home-section-title">
+            ทรัพย์แนะนำ
+          </h2>
+          <div ref={categoriesRef} id="home-categories" role="group" aria-label="เลือกประเภททรัพย์" className="no-scrollbar col-span-full row-start-2 -mx-4 flex min-w-0 items-center gap-1.5 overflow-x-auto px-4 py-1.5 sm:mx-0 sm:px-1.5 xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:justify-start">
             {FILTER_TABS.map(tab => {
               const Icon = tab.icon;
               const isActive = activeCategory === tab.id;
@@ -191,21 +185,22 @@ export default function FeaturedProperties() {
                 <button
                   key={tab.id}
                   type="button"
+                  data-category={tab.id}
                   aria-pressed={isActive}
                   aria-controls="home-property-results"
                   onClick={() => selectCategory(tab.id)}
-                  className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-gold-500 focus-visible:ring-offset-2 sm:text-sm ${isActive ? 'border-[#092d3d] bg-[#092d3d] text-white shadow-sm' : 'border-[#e4ded1] bg-white/75 text-slate-600 hover:border-gold-300 hover:text-navy-950'}`}
+                  className={`inline-flex min-h-11 shrink-0 scroll-mt-4 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-gold-500 focus-visible:ring-offset-2 sm:text-[13px] ${isActive ? 'border-[#092d3d] bg-[#092d3d] text-white shadow-sm' : 'border-[#e4ded1] bg-white/75 text-slate-600 hover:border-gold-300 hover:text-navy-950'}`}
                 >
                   {Icon && <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
                   <span>{tab.label}</span>
-                  <span className={`rounded-full px-1.5 text-[11px] leading-5 ${isActive ? 'bg-white/10 text-gold-200' : 'bg-slate-100 text-slate-500'}`}>
+                  <span className={`rounded-full px-1.5 text-[11px] leading-5 ${isActive ? 'bg-white/10 text-gold-200' : 'bg-[#f3f1eb] text-[#665d50]'}`}>
                     {loading || error ? '—' : categoryCounts.get(tab.id) || 0}
                   </span>
                 </button>
               );
             })}
           </div>
-          <p role="status" aria-live="polite" className="row-start-2 flex items-center text-xs leading-relaxed text-slate-600 lg:col-span-full lg:pt-1">
+          <p role="status" aria-live="polite" className="sr-only">
             {loading
               ? 'กำลังโหลดรายการทรัพย์…'
               : error
@@ -214,21 +209,24 @@ export default function FeaturedProperties() {
                   ? `แยกตามประเภท · ${groupedCategories.length} ประเภท · ทั้งหมด ${totalMatches} รายการ`
                   : `${activeLabel} · ${nextCount ? `แสดง ${displayedProperties.length} จาก ${totalMatches}` : totalMatches} รายการ`}
           </p>
-          <label className="relative col-start-2 row-start-2 inline-flex min-h-11 items-center text-xs font-medium text-[#294754] lg:row-start-1 lg:text-sm">
-            <ArrowUpDown className="pointer-events-none absolute left-2 size-4 text-[#88652c]" aria-hidden="true" />
+          <label className="relative inline-flex min-h-11 items-center text-xs font-medium text-[#294754] sm:text-sm">
+            <ArrowUpDown className="pointer-events-none absolute left-3.5 size-4 sm:left-2 text-[#88652c]" aria-hidden="true" />
             <span className="sr-only">เรียงลำดับทรัพย์</span>
             <select
               value={sort}
               onChange={event => setSort(event.target.value)}
-              className="min-h-11 cursor-pointer appearance-none rounded-xl bg-transparent pl-8 pr-7 hover:bg-white"
+              className="min-h-11 w-11 cursor-pointer appearance-none rounded-xl bg-transparent text-transparent hover:bg-white sm:w-auto sm:pl-8 sm:pr-7 sm:text-inherit [&>option]:text-[#294754]"
             >
               <option value="featured">แนะนำก่อน</option>
               <option value="newest">ลงล่าสุด</option>
               <option value="lowest">ราคาต่ำไปสูง</option>
               <option value="highest">ราคาสูงไปต่ำ</option>
             </select>
-            <ChevronDown className="pointer-events-none absolute right-1 size-4" aria-hidden="true" />
+            <ChevronDown className="pointer-events-none absolute right-1 hidden size-4 sm:block" aria-hidden="true" />
           </label>
+          <Link href="/properties" aria-label="ดูทรัพย์ทั้งหมด" className="home-section-link">
+            ดูทั้งหมด <ArrowUpRight aria-hidden="true" className="size-4" />
+          </Link>
         </div>
 
         <div id="home-property-results" aria-busy={loading}>
@@ -257,54 +255,14 @@ export default function FeaturedProperties() {
               )}
             </div>
           ) : activeCategory === 'all' ? (
-            <div key="all-grouped" className="home-results-enter space-y-10 sm:space-y-12">
+            <div key="all-grouped" className="home-results-enter space-y-6 sm:space-y-9">
               {groupedCategories.map((group, groupIndex) => {
-                const Icon = group.icon;
                 const previewItems = group.items.slice(0, GROUP_PREVIEW_COUNT);
                 const hasMore = group.items.length > GROUP_PREVIEW_COUNT;
                 return (
-                  <div key={group.id} id={`home-category-${group.id}`} className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e8e2d5] pb-3">
-                      <div className="flex items-center gap-3">
-                        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#f4efe5] text-[#876128]">
-                          <Icon className="h-5 w-5" />
-                        </span>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h3 className="text-lg font-bold tracking-tight text-[#092937] sm:text-xl">
-                              {group.label}
-                            </h3>
-                            <span className="rounded-full bg-[#f4efe5] px-2.5 py-0.5 text-xs font-semibold text-[#7b5c28]">
-                              {group.items.length} รายการ
-                            </span>
-                          </div>
-                          <p className="text-xs text-slate-500">{group.subtitle}</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        {group.filterable && hasMore && (
-                          <button
-                            type="button"
-                            onClick={() => selectCategory(group.id)}
-                            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#dfd7c8] bg-white px-4 py-1.5 text-xs font-semibold text-[#092937] transition-colors hover:border-[#b18a4c] hover:bg-[#faf7f0] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-gold-500 sm:text-sm"
-                          >
-                            ดู{group.label}ทั้งหมด ({group.items.length})
-                            <ArrowRight aria-hidden="true" className="size-3.5 text-[#876128]" />
-                          </button>
-                        )}
-                        {group.filterable && !hasMore && (
-                          <Link
-                            href={`/properties?type=${group.id}`}
-                            className="inline-flex min-h-10 items-center gap-1 text-xs font-semibold text-[#7b5c28] hover:text-[#092937] sm:text-sm"
-                          >
-                            ดูในหน้าค้นหา
-                            <ArrowUpRight aria-hidden="true" className="size-4" />
-                          </Link>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+                  <div key={group.id} id={`home-category-${group.id}`} className="min-w-0">
+                    <h3 className="sr-only">{group.label}</h3>
+                    <div className={`grid gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 lg:gap-6 ${previewItems.length > 1 ? 'max-sm:no-scrollbar max-sm:-mx-4 max-sm:snap-x max-sm:snap-mandatory max-sm:scroll-px-4 max-sm:auto-cols-[89%] max-sm:grid-flow-col max-sm:overflow-x-auto max-sm:px-4 max-sm:py-1 max-sm:[&>*]:snap-start' : ''}`}>
                       {previewItems.map((property, index) => (
                         <FeaturedCard
                           key={property.id}
@@ -312,6 +270,20 @@ export default function FeaturedProperties() {
                           priority={groupIndex === 0 && index < 3 && property.featured}
                         />
                       ))}
+                    </div>
+                    <div className="mt-2 flex items-center gap-4 sm:mt-3">
+                      <span aria-hidden="true" className="h-px flex-1 bg-[#e5dfd2]" />
+                      {group.filterable && hasMore ? (
+                        <button type="button" onClick={() => expandCategory(group.id)} className="home-section-link">
+                          ดู{group.label}ทั้งหมด ({group.items.length})
+                          <ArrowRight aria-hidden="true" className="size-4" />
+                        </button>
+                      ) : (
+                        <Link href={group.filterable ? `/properties?type=${group.id}` : '/properties'} className="home-section-link">
+                          {group.filterable ? `ดู${group.label}ในหน้าค้นหา` : 'ดูทรัพย์ทั้งหมด'}
+                          <ArrowUpRight aria-hidden="true" className="size-4" />
+                        </Link>
+                      )}
                     </div>
                   </div>
                 );

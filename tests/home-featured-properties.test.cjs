@@ -153,15 +153,21 @@ test('homepage previews unique photos, wraps, skips broken media and shows Thai 
   const exports = {};
   vm.runInNewContext(outputText, { exports, require: name => mocks[name] });
   const flatten = node => node?.children ? [node, ...node.children.flatMap(flatten)] : [];
-  function render(homePreview = true) {
+  function render(homePreview = true, overrides = {}) {
     index = 0;
     return flatten(exports.default({
       id: 'one', title: 'ที่ดิน', status: 'sale', district: 'หาดใหญ่', province: 'สงขลา', price: 6900000,
-      landSize: 795, coverImage: '/cover', images: ['/cover', '/two', '/three', '/two'], homePreview,
+      type: 'land', landSize: 795, coverImage: '/cover', images: ['/cover', '/two', '/three', '/two'], homePreview, ...overrides,
     }));
   }
   const photo = () => render().find(node => node.type === 'Image')?.props;
   const arrow = (label, home = true) => render(home).find(node => node.props['aria-label']?.startsWith(label));
+  const text = rows => rows.flatMap(node => node.children).filter(child => typeof child === 'string').join(' ').replace(/\s+/g, ' ');
+  assert.match(text(render()), /ขาย · ที่ดิน/);
+  assert.match(text(render()), /฿6,900,000/);
+  assert.match(text(render(true, { status: 'rent', price: 12500 })), /฿12,500 \/ เดือน/);
+  assert.match(text(render(true, { price: 0 })), /สอบถามราคา/);
+  assert.doesNotMatch(text(render(false)), /ขาย · ที่ดิน/);
   assert.equal(arrow('รูปถัดไป', false), undefined);
   assert.equal(photo().src, '/cover');
   assert.ok(render().some(node => node.children.includes('1 ไร่ 3 งาน 95 ตร.ว.')));
@@ -179,4 +185,51 @@ test('homepage previews unique photos, wraps, skips broken media and shows Thai 
   photo().onError();
   assert.equal(photo(), undefined);
   assert.ok(render().some(node => node.props.href === '/properties/one'));
+});
+
+
+test('home search keeps type and location, resets the price on rent and links consignment to the team', () => {
+  const state = [];
+  let index, url;
+  const react = {
+    createElement: (type, props, ...children) => ({ type, props: props || {}, children: children.flat(Infinity) }),
+    useState(initial) {
+      const key = index++;
+      if (!(key in state)) state[key] = initial;
+      return [state[key], value => { state[key] = value; }];
+    },
+  };
+  const mocks = {
+    react, 'next/link': 'Link', 'lucide-react': {},
+    'next/navigation': { useRouter: () => ({ push: next => { url = next; } }) },
+    '@/data/locations': { DISTRICTS_LIST: ['หาดใหญ่'] },
+  };
+  const source = fs.readFileSync(path.join(__dirname, '../src/components/home/FloatingSearchBox.tsx'), 'utf8');
+  const { outputText } = ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, esModuleInterop: true,
+  } });
+  const exports = {};
+  vm.runInNewContext(outputText, { exports, React: react, URLSearchParams, require: name => mocks[name] });
+  const flatten = node => node?.children ? [node, ...node.children.flatMap(flatten)] : [];
+  function render() {
+    index = 0;
+    return flatten(exports.default());
+  }
+  const select = (id, value) => render().find(node => node.props.id === 'home-search-' + id).props.onChange({ target: { value } });
+  const tab = label => render().find(node => node.type === 'button' && node.children.includes(label)).props.onClick();
+  function search() {
+    render().find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+    const parsed = new URL(url, 'https://example.test');
+    assert.equal(parsed.pathname, '/properties');
+    return Object.fromEntries(parsed.searchParams);
+  }
+  select('type', 'house');
+  select('district', 'หาดใหญ่');
+  select('budget', '3500000');
+  assert.deepEqual(search(), { status: 'sale', type: 'house', district: 'หาดใหญ่', maxPrice: '3500000' });
+  tab('เช่า');
+  assert.deepEqual(search(), { status: 'rent', type: 'house', district: 'หาดใหญ่' });
+  tab('ขายฝาก / จำนอง');
+  assert.equal(render().some(node => node.type === 'form'), false);
+  assert.ok(render().some(node => node.type === 'Link' && node.props.href === '/sell'));
 });
