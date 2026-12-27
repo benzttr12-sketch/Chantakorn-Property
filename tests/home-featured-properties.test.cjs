@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const ts = require('typescript');
 
 // Exercise the homepage controls with a deterministic public catalog.
-async function homepage(rows) {
+async function homepage(rows, initialProperties) {
   const hooks = [], effects = [];
   let index, requests = 0;
   const react = {
@@ -42,7 +42,7 @@ async function homepage(rows) {
   const label = node => node?.children ? node.children.map(label).join('') : String(node ?? '');
   function render() {
     index = 0;
-    const nodes = flatten(exports.default());
+    const nodes = flatten(exports.default({ initialProperties }));
     effects.splice(0).forEach(fn => fn());
     return nodes;
   }
@@ -83,6 +83,17 @@ test('homepage groups featured listings by category and expands into full catego
   assert.equal(new Set(ui.cards().map(card => card.id)).size, 17);
   assert.equal(ui.button('ดูทรัพย์เพิ่มอีก'), undefined);
   assert.equal(ui.requests(), 1);
+});
+
+test('a server-provided preview starts with real cards, including a valid empty result, without refetching', async () => {
+  const ui = await homepage([], [{ id: 'a', property_type: 'land', price: 1500000 }]);
+  assert.deepEqual(ui.cards().map(card => card.id), ['a']);
+  ui.button('ที่ดิน').props.onClick();
+  assert.match(ui.status(), /ที่ดิน · 1 รายการ/);
+  assert.equal(ui.requests(), 0);
+  const empty = await homepage([{ id: 'b', property_type: 'house' }], []);
+  assert.equal(empty.cards().length, 0);
+  assert.equal(empty.requests(), 0);
 });
 
 test('each category has its own remaining count and switching resets the initial selection', async () => {

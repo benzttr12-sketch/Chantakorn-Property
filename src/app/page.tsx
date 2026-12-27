@@ -1,3 +1,4 @@
+import { connection } from 'next/server';
 import { Calculator, ChevronDown, Compass } from 'lucide-react';
 import HeroSection from '@/components/home/HeroSection';
 import FeaturedProperties from '@/components/home/FeaturedProperties';
@@ -9,11 +10,30 @@ import ContactCTA from '@/components/home/ContactCTA';
 import HomeExperience from '@/components/home/HomeExperience';
 import MortgageCalculator from '@/components/tools/MortgageCalculator';
 
-export default function HomePage() {
+// Preview origins can vary per branch. Use the existing anonymous, published-only
+// reader there, leaving production and static exports on their usual data path.
+async function previewListings() {
+  if (process.env.VERCEL_ENV !== 'preview' || process.env.NEXT_PUBLIC_STATIC_EXPORT === 'true' ||
+      process.env.NEXT_PUBLIC_PROPERTY_STORAGE_BACKEND !== 'cloudflare') return undefined;
+
+  await connection();
+  const { listPublishedProperties } = await import('@/lib/server-property-catalog');
+  try {
+    const rows = await listPublishedProperties(200);
+    // Never present a bounded slice as the complete catalog.
+    if (rows.length < 200) return rows.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+  } catch {
+    // Fall back to the usual client request and its retry control.
+    return undefined;
+  }
+}
+
+export default async function HomePage() {
+  const initialProperties = await previewListings();
   return (
     <HomeExperience>
       <HeroSection />
-      <div data-home-reveal><FeaturedProperties /></div>
+      <div data-home-reveal><FeaturedProperties initialProperties={initialProperties} /></div>
 
       <CompletedWork />
 

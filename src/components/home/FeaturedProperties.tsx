@@ -65,18 +65,24 @@ function FeaturedCard({ property, priority }: { property: Property; priority: bo
   );
 }
 
-export default function FeaturedProperties() {
-  const [allProperties, setAllProperties] = useState<Property[]>([]);
+export default function FeaturedProperties({ initialProperties }: { initialProperties?: Property[] } = {}) {
+  const [allProperties, setAllProperties] = useState<Property[]>(initialProperties ?? []);
   const [activeCategory, setActiveCategory] = useState('all');
   const [sort, setSort] = useState('featured');
   const [visibleLimit, setVisibleLimit] = useState(INITIAL_COUNT);
   const categoriesRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialProperties === undefined);
   const [error, setError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
+    if (initialProperties !== undefined) {
+      setAllProperties(initialProperties);
+      setLoading(false);
+      setError('');
+      return;
+    }
     let active = true;
     async function loadProperties() {
       setLoading(true);
@@ -85,14 +91,15 @@ export default function FeaturedProperties() {
         const properties = await fetchProperties();
         if (active) setAllProperties(properties);
       } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : 'โหลดข้อมูลทรัพย์ไม่สำเร็จ');
+        if (active) setError(e instanceof Error && !(e instanceof TypeError)
+          ? e.message : 'โหลดรายการทรัพย์ไม่สำเร็จ กรุณาลองอีกครั้ง');
       } finally {
         if (active) setLoading(false);
       }
     }
     void loadProperties();
     return () => { active = false; };
-  }, [loadAttempt]);
+  }, [initialProperties, loadAttempt]);
 
   function selectCategory(category: string) {
     if (category === activeCategory) return;

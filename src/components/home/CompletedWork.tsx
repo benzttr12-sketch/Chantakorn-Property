@@ -11,7 +11,9 @@ type LoadResult =
   | { status: 'loading' | 'error' }
   | { status: 'ready'; items: PortfolioItem[] };
 
-const usesDemoPortfolio = dataBackend === 'local' || process.env.NEXT_PUBLIC_STATIC_EXPORT === 'true';
+// Preview GET /api/portfolio serves the bundled portfolio without accessing production.
+const usesDemoPortfolio = dataBackend === 'local' || process.env.NEXT_PUBLIC_STATIC_EXPORT === 'true' ||
+  process.env.NEXT_PUBLIC_VERCEL_ENV === 'preview';
 
 export default function CompletedWork({ fullPage = false }: { fullPage?: boolean }) {
   const [portfolio, setPortfolio] = useState<LoadResult>(() => usesDemoPortfolio
