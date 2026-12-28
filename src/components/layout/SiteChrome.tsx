@@ -5,7 +5,6 @@ import Header from './Header';
 import Footer from './Footer';
 import MobileBottomNav from './MobileBottomNav';
 import FloatingLineButton from './FloatingLineButton';
-import CompareBar from '@/components/compare/CompareBar';
 
 export default function SiteChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || '';
@@ -16,7 +15,6 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
       <Header />
       <main className="grow">{children}</main>
       <Footer />
-      <CompareBar />
       <MobileBottomNav />
       <FloatingLineButton />
     </>

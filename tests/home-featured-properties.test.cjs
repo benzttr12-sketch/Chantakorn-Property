@@ -86,8 +86,9 @@ test('homepage groups featured listings by category and expands into full catego
 });
 
 test('a server-provided preview starts with real cards, including a valid empty result, without refetching', async () => {
-  const ui = await homepage([], [{ id: 'a', property_type: 'land', price: 1500000 }]);
+  const ui = await homepage([], [{ id: 'a', property_type: 'land', price: 1500000, facing_direction: 'ทิศเหนือ' }]);
   assert.deepEqual(ui.cards().map(card => card.id), ['a']);
+  assert.equal(ui.cards()[0].facingDirection, undefined);
   ui.button('ที่ดิน').props.onClick();
   assert.match(ui.status(), /ที่ดิน · 1 รายการ/);
   assert.equal(ui.requests(), 0);
@@ -153,7 +154,7 @@ test('homepage previews unique photos, wraps, skips broken media and shows Thai 
     react, 'next/link': 'Link', 'next/image': 'Image', 'lucide-react': {},
     '@/components/properties/property-link': { propertyHref: ({ id }) => '/properties/' + id },
     '@/lib/utils': load('lib/utils.ts'), '@/lib/consignment-input': load('lib/consignment-input.ts'),
-    '@/lib/store/properties-store': {}, '@/lib/store/compare-store': {},
+    '@/lib/store/properties-store': { toggleFavoriteId: id => id === 'one' },
     '@/lib/cloudflare-media-url': load('lib/cloudflare-media-url.ts'),
     '@/components/properties/SendToLineButton': 'Line',
   };
@@ -179,6 +180,14 @@ test('homepage previews unique photos, wraps, skips broken media and shows Thai 
   assert.match(text(render(true, { status: 'rent', price: 12500 })), /฿12,500 \/ เดือน/);
   assert.match(text(render(true, { price: 0 })), /สอบถามราคา/);
   assert.doesNotMatch(text(render(false)), /ขาย · ที่ดิน/);
+  // Only the favorite toggle is needed on both the home and standard cards.
+  const toggles = home => render(home).filter(node => node.type === 'button' && 'aria-pressed' in node.props);
+  for (const home of [true, false]) {
+    assert.deepEqual(toggles(home).map(node => node.props['aria-label']), ['บันทึกในรายการโปรด']);
+  }
+  toggles(true)[0].props.onClick({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(toggles(true)[0].props['aria-pressed'], true);
+  assert.equal(toggles(true)[0].props['aria-label'], 'ลบออกจากรายการโปรด');
   assert.equal(arrow('รูปถัดไป', false), undefined);
   assert.equal(photo().src, '/cover');
   assert.ok(render().some(node => node.children.includes('1 ไร่ 3 งาน 95 ตร.ว.')));

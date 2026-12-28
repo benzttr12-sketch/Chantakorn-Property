@@ -60,7 +60,6 @@ function FeaturedCard({ property, priority }: { property: Property; priority: bo
       video_url={property.video_url}
       slug={property.slug}
       createdAt={property.created_at}
-      facingDirection={property.facing_direction}
     />
   );
 }

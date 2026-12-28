@@ -272,7 +272,6 @@ test('property cards try real gallery photos and show a neutral placeholder if n
     '@/components/properties/property-link': { propertyHref: slug => `/properties/${slug}` },
     '@/lib/utils': { formatPrice: String, formatThaiNumber: String, formatPropertyCode: String, getPropertyStatusBadge: () => ({ text: 'ขาย', bgClass: '', textClass: '' }) },
     '@/lib/store/properties-store': { getFavoriteIds: () => [] },
-    '@/lib/store/compare-store': { getCompareIds: () => [] },
     '@/lib/consignment-input': load('lib/consignment-input.ts'),
     '@/lib/cloudflare-media-url': load('lib/cloudflare-media-url.ts'),
     '@/components/properties/SendToLineButton': 'SendToLineButton',

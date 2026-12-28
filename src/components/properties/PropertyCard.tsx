@@ -4,12 +4,11 @@ import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { propertyHref } from '@/components/properties/property-link';
-import { Heart, Star, MapPin, Bed, Bath, Maximize, Images, ImageOff, ArrowRight, ChevronLeft, ChevronRight, Video, Scale } from 'lucide-react';
+import { Heart, Star, MapPin, Bed, Bath, Maximize, Images, ImageOff, ArrowRight, ChevronLeft, ChevronRight, Video } from 'lucide-react';
 import { PropertyCardProps } from '@/lib/types';
 import { landLabel } from '@/lib/consignment-input';
 import { formatPrice, getPropertyTypeName, getPropertyStatusBadge, formatThaiNumber, formatPropertyCode } from '@/lib/utils';
 import { getFavoriteIds, toggleFavoriteId } from '@/lib/store/properties-store';
-import { getCompareIds, toggleCompareId } from '@/lib/store/compare-store';
 import { toPropertyThumbUrl } from '@/lib/cloudflare-media-url';
 import SendToLineButton from '@/components/properties/SendToLineButton';
 
@@ -37,14 +36,12 @@ export default function PropertyCard({
 }: PropertyCardProps & { homePreview?: boolean }) {
   const [photoIndex, setPhotoIndex] = useState(0);
   const [isFavorite, setIsFavorite] = useState(false);
-  const [isComparing, setIsComparing] = useState(false);
   const [failedImages, setFailedImages] = useState<string[]>([]);
   const [favoriteFeedback, setFavoriteFeedback] = useState(false);
 
   useEffect(() => {
     const favs = getFavoriteIds();
     setIsFavorite(favs.includes(id));
-    setIsComparing(getCompareIds().includes(id));
     setFavoriteFeedback(false);
     setFailedImages([]);
     setPhotoIndex(0);
@@ -52,15 +49,10 @@ export default function PropertyCard({
     const handleFavUpdate = () => {
       setIsFavorite(getFavoriteIds().includes(id));
     };
-    const handleCompareUpdate = () => {
-      setIsComparing(getCompareIds().includes(id));
-    };
 
     window.addEventListener('favorites-updated', handleFavUpdate);
-    window.addEventListener('compare-updated', handleCompareUpdate);
     return () => {
       window.removeEventListener('favorites-updated', handleFavUpdate);
-      window.removeEventListener('compare-updated', handleCompareUpdate);
     };
   }, [id]);
 
@@ -70,16 +62,6 @@ export default function PropertyCard({
     const newState = toggleFavoriteId(id);
     setIsFavorite(newState);
     setFavoriteFeedback(newState);
-  };
-
-  const handleToggleCompare = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const result = toggleCompareId(id);
-    setIsComparing(result.added);
-    if (result.message) {
-      alert(result.message);
-    }
   };
 
   const statusBadge = getPropertyStatusBadge(status);
@@ -142,46 +124,28 @@ export default function PropertyCard({
         )}
 
         {/* Top-Left: Status Badge */}
-        <div className={`absolute left-3 top-3 z-10 inline-flex min-h-8 items-center rounded-lg border border-white/70 bg-[#fffdf8]/95 py-1.5 text-xs font-semibold text-navy-950 shadow-sm backdrop-blur-sm ${homePreview ? 'max-w-[calc(100%-8rem)] gap-1.5 px-2.5' : 'gap-2 px-3'}`}>
+        <div className={`absolute left-3 top-3 z-10 inline-flex min-h-8 items-center rounded-lg border border-white/70 bg-[#fffdf8]/95 py-1.5 text-xs font-semibold text-navy-950 shadow-sm backdrop-blur-sm ${homePreview ? 'max-w-[calc(100%-5rem)] gap-1.5 px-2.5' : 'gap-2 px-3'}`}>
           {homePreview && featured && <Star className="size-3.5 shrink-0 fill-[#e6b760] text-[#986821]" aria-label="ทรัพย์เด่น" role="img" />}
           <span className="truncate">{homePreview ? `${statusBadge.text} · ${getPropertyTypeName(type)}` : statusBadge.text}</span>
           {featured && !homePreview && <span className="border-l border-[#d6b77b]/60 pl-2 text-[#755929]">ทรัพย์เด่น</span>}
         </div>
 
-        {/* Top-Right: Compare & Favorite Buttons */}
-        <div className="absolute right-3 top-3 z-10 flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleToggleCompare}
-            aria-label={isComparing ? 'ยกเลิกการเปรียบเทียบ' : 'เลือกเปรียบเทียบ'}
-            aria-pressed={isComparing}
-            title={isComparing ? 'คลิกเพื่อนำออกจากการเปรียบเทียบ' : 'คลิกเพื่อเลือกเปรียบเทียบ (สูงสุด 4 หลัง)'}
-            className={`property-card-control flex size-11 cursor-pointer items-center justify-center rounded-full shadow-sm backdrop-blur-sm ${
-              isComparing
-                ? 'bg-navy-950 text-[#efe3cb] ring-2 ring-[#d6b77b] font-bold'
-                : 'bg-white/95 text-navy-800 hover:bg-[#f5eedf] hover:text-navy-950'
-            }`}
-          >
-            <Scale className={`w-4 h-4 ${isComparing ? 'stroke-[2.5]' : 'stroke-[2]'}`} />
-          </button>
-
-          <button
-            type="button"
-            onClick={handleToggleFav}
-            aria-label={isFavorite ? 'ลบออกจากรายการโปรด' : 'บันทึกในรายการโปรด'}
-            aria-pressed={isFavorite}
-            className="property-card-control flex size-11 cursor-pointer items-center justify-center rounded-full bg-white/95 text-slate-700 shadow-sm backdrop-blur-sm hover:bg-white hover:text-red-500"
-          >
-            <span className={`inline-flex ${favoriteFeedback ? 'favorite-pop' : ''}`} onAnimationEnd={() => setFavoriteFeedback(false)}>
-              <Heart
-                aria-hidden="true"
-                className={`w-5 h-5 transition-colors ${
-                  isFavorite ? 'fill-red-500 text-red-500' : 'text-slate-600 stroke-[2]'
-                }`}
-              />
-            </span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleToggleFav}
+          aria-label={isFavorite ? 'ลบออกจากรายการโปรด' : 'บันทึกในรายการโปรด'}
+          aria-pressed={isFavorite}
+          className="property-card-control absolute right-3 top-3 z-10 flex size-11 cursor-pointer items-center justify-center rounded-full bg-white/95 text-slate-700 shadow-sm backdrop-blur-sm hover:bg-white hover:text-red-500"
+        >
+          <span className={`inline-flex ${favoriteFeedback ? 'favorite-pop' : ''}`} onAnimationEnd={() => setFavoriteFeedback(false)}>
+            <Heart
+              aria-hidden="true"
+              className={`w-5 h-5 transition-colors ${
+                isFavorite ? 'fill-red-500 text-red-500' : 'text-slate-600 stroke-[2]'
+              }`}
+            />
+          </span>
+        </button>
 
         <div className={`pointer-events-none absolute bottom-3 left-3 right-3 z-10 flex justify-between gap-2 text-xs text-white ${homePreview ? 'items-end' : 'items-center'}`}>
           {homePreview && (
