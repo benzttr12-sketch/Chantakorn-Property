@@ -8,11 +8,9 @@ import styles from './ScrollVideoHero.module.css';
 type Playback = 'auto' | 'playing' | 'paused' | 'finished';
 
 export default function ScrollVideoHero({
-  children,
   poster,
   videoSrc,
 }: {
-  children: ReactNode;
   poster: ReactNode;
   videoSrc: string;
 }) {
@@ -141,7 +139,6 @@ export default function ScrollVideoHero({
           <HouseDrawing />
         </div>
       </div>
-      {children}
       <button type="button" className={styles.play} onClick={togglePlayback} aria-label={label} title={label}>
         <Icon size={17} aria-hidden="true" fill={playback === 'finished' ? 'none' : 'currentColor'} />
         <span>{label}</span>

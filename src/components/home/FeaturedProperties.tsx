@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ArrowUpRight, ArrowUpDown, ChevronDown, Building, Home, Trees, Store, RotateCcw } from 'lucide-react';
+import HeroSection from './HeroSection';
 import PropertyCard from '@/components/properties/PropertyCard';
 import { Property } from '@/lib/types';
 import { fetchProperties } from '@/lib/store/properties-store';
@@ -176,8 +177,8 @@ export default function FeaturedProperties({ initialProperties }: { initialPrope
   const nextCount = Math.min(MORE_COUNT, totalMatches - displayedProperties.length);
   const activeLabel = FILTER_TABS.find(tab => tab.id === activeCategory)?.label || 'ทั้งหมด';
 
-  return (
-    <section id="home-properties" aria-labelledby="home-properties-title" className="relative pb-10 pt-5 md:pb-14 md:pt-8">
+  const catalog = (
+    <section data-home-reveal id="home-properties" tabIndex={-1} aria-labelledby="home-properties-title" className="relative pb-10 pt-5 md:pb-14 md:pt-8">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mb-3 grid grid-cols-[1fr_auto_auto] items-center gap-x-2 gap-y-1 sm:mb-5 sm:gap-x-5 sm:gap-y-2 xl:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
           <h2 id="home-properties-title" className="home-section-title">
@@ -320,5 +321,12 @@ export default function FeaturedProperties({ initialProperties }: { initialPrope
         </div>
       </div>
     </section>
+  );
+
+  return (
+    <>
+      <HeroSection properties={allProperties} onCategory={selectCategory} />
+      {catalog}
+    </>
   );
 }

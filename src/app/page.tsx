@@ -1,6 +1,5 @@
 import { connection } from 'next/server';
 import { Calculator, ChevronDown } from 'lucide-react';
-import HeroSection from '@/components/home/HeroSection';
 import FeaturedProperties from '@/components/home/FeaturedProperties';
 import CompletedWork from '@/components/home/CompletedWork';
 import LandValuationCTA from '@/components/home/LandValuationCTA';
@@ -31,8 +30,7 @@ export default async function HomePage() {
   const initialProperties = await previewListings();
   return (
     <HomeExperience>
-      <HeroSection />
-      <div data-home-reveal><FeaturedProperties initialProperties={initialProperties} /></div>
+      <FeaturedProperties initialProperties={initialProperties} />
 
       <CompletedWork />
 

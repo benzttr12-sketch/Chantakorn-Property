@@ -1,28 +1,16 @@
 .stage {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  align-items: center;
+  position: absolute;
+  inset: 0;
   overflow: clip;
   background: #071f2b;
 }
 
 .media {
   position: absolute;
-  z-index: -1;
   inset: 0;
   pointer-events: none;
   overflow: clip;
   container-type: size;
-}
-
-.media::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background: linear-gradient(90deg, rgb(5 19 29 / 88%), rgb(5 19 29 / 66%) 32%, rgb(5 19 29 / 10%) 68%, transparent),
-    linear-gradient(0deg, rgb(4 17 24 / 56%), transparent 45%);
 }
 
 .video {
@@ -73,16 +61,10 @@
 }
 
 /* A manual replay also works with the system's reduced-motion setting. */
-.blueprint { animation: revealHouse 3.5s ease both; }
-.drawing [pathLength] { stroke-dasharray: 1; animation: trace 1.45s cubic-bezier(.25,.6,.35,1) both; }
+.stage:not([data-playback='auto']) .blueprint { animation: revealHouse 3.5s ease both; }
+.stage:not([data-playback='auto']) .drawing [pathLength] { stroke-dasharray: 1; animation: trace 1.45s cubic-bezier(.25,.6,.35,1) both; }
 .drawing g:nth-child(2) path { animation-delay: .42s; }
-.drawing circle { animation: markCorners .45s ease .8s both; }
-
-@media (prefers-reduced-motion: reduce) {
-  .stage[data-playback='auto'] :is(.blueprint, .drawing [pathLength], .drawing circle) {
-    animation: none;
-  }
-}
+.stage:not([data-playback='auto']) .drawing circle { animation: markCorners .45s ease .8s both; }
 
 .stage[data-playback='paused'] :is(.blueprint, .drawing path[pathLength], .drawing circle) {
   animation-play-state: paused;
@@ -90,50 +72,25 @@
 
 .play {
   position: absolute;
-  right: max(2rem, (100% - 76rem) / 2);
-  bottom: 8rem;
-  display: inline-flex;
-  gap: .55rem;
-  min-height: 2.875rem;
-  min-width: 2.875rem;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid rgb(255 238 193 / 58%);
-  border-radius: 100px;
-  padding: .5rem 1rem;
-  background: rgb(4 21 30 / 78%);
+  z-index: 3;
+  top: clamp(1rem, 4svh, 2.5rem);
+  right: var(--story-edge);
+  display: grid;
+  width: 2.875rem;
+  height: 2.875rem;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 65%);
+  border-radius: 50%;
+  background: rgb(4 21 30 / 48%);
   color: white;
-  font-size: .8125rem;
-  font-weight: 500;
   backdrop-filter: blur(8px);
 }
-.play svg { color: #ffe1a3; }
-.play:hover { background: #0b2334; }
+.play span { display: none; }
+.play:hover { background: #0b2334; border-color: #ffe1a3; }
 .stage .play:focus-visible { outline: 3px solid #ffe1a3; outline-offset: 4px; }
 
-/* Fade the left edge of the house into the background without cropping its roof on wide screens. */
-@media (min-width: 900px) {
-  .media { left: 22%; }
-  .media::after {
-    background:
-      linear-gradient(90deg, #071f2b, rgb(7 31 43 / 82%) 14%, rgb(7 31 43 / 18%) 51%, transparent 78%),
-      linear-gradient(0deg, rgb(2 19 25 / 50%), transparent 48%);
-  }
-}
-
-@media (max-width: 899px) {
-  .play { top: 1rem; right: 1rem; bottom: auto; padding: .5rem; }
-  .play span { display: none; }
-}
-
 @media (max-width: 639px) {
-  .media::after {
-    background:
-      linear-gradient(90deg, rgb(3 20 30 / 72%), rgb(3 20 30 / 40%) 60%, transparent),
-      linear-gradient(0deg, #071f2b, rgb(3 20 30 / 28%) 60%, rgb(3 20 30 / 20%));
-  }
-
-  .drawing { mask-image: linear-gradient(to bottom, #000 36%, transparent 62%); }
+  .drawing { mask-image: linear-gradient(to bottom, #000 36%, transparent 72%); }
 }
 
 @media (prefers-reduced-motion: no-preference) {

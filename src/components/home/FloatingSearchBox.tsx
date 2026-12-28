@@ -50,7 +50,6 @@ export default function FloatingSearchBox() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center overflow-hidden rounded-2xl bg-white shadow-[0_12px_36px_-17px_rgba(8,39,54,0.32)] ring-1 ring-black/5">
-      <h2 id="home-search-title" className="sr-only">ค้นหาทรัพย์</h2>
       <div role="group" aria-label="เลือกซื้อ เช่า หรือขายฝาก" className="ml-3 flex min-w-0 gap-1 min-[360px]:gap-3 sm:ml-6 sm:gap-6">
         {tabs.map(({ value, label }) => (
           <button
