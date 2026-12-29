@@ -6,7 +6,10 @@ import { MessageCircle } from 'lucide-react';
 import { DEFAULT_OFFICIAL_LINE_URL } from '@/lib/utils';
 
 export default function FloatingLineButton() {
-  const isHome = usePathname() === '/';
+  const pathname = usePathname() || '/';
+  const isHome = pathname === '/';
+  // Detail pages already have a mobile LINE action next to the booking link.
+  const isDetail = pathname.startsWith('/properties/') && pathname !== '/properties/';
   const [showingHero, setShowingHero] = useState(isHome);
 
   useEffect(() => {
@@ -26,7 +29,7 @@ export default function FloatingLineButton() {
   if (isHome && showingHero) return null;
 
   return (
-    <aside aria-label="ช่องทางติดต่อ LINE" className={`mobile-line-dock fixed right-5 z-40 ${isHome ? 'hidden min-[106rem]:block' : ''}`}>
+    <aside aria-label="ช่องทางติดต่อ LINE" className={`mobile-line-dock fixed right-5 z-40 ${isHome ? 'hidden min-[106rem]:block' : isDetail ? 'hidden md:block' : ''}`}>
       <a
         href={DEFAULT_OFFICIAL_LINE_URL}
         target="_blank"

@@ -149,6 +149,25 @@ export async function getPublishedPropertyDocument(id: string, staffToken?: stri
   return Response.json({ fields });
 }
 
+/** One anonymous page for a branch preview. Never forward arbitrary parameters or headers. */
+export async function previewCatalogPage(params: URLSearchParams) {
+  if (process.env.VERCEL_ENV !== 'preview' || !cloudflareCatalog()) throw new Error('Preview only');
+  const limit = params.get('limit') === '30' ? 30 : 24;
+  const query = new URLSearchParams({ limit: String(limit) });
+  for (const key of ['type', 'status', 'province', 'district', 'subdistrict', 'minPrice', 'maxPrice',
+    'bedrooms', 'bathrooms', 'searchQuery', 'hasVideo', 'featured', 'sortBy', 'features', 'cursor']) {
+    const value = params.get(key);
+    if (value) query.set(key, value);
+  }
+  const body = await boundedJson(await publicRequest(`/v1/properties?${query}`, AbortSignal.timeout(10000)));
+  const next = body.next_cursor;
+  if (!Array.isArray(body.data) || body.data.length > limit ||
+      (next !== null && (typeof next !== 'string' || !next || next.length > 512 || next === query.get('cursor')))) {
+    throw new Error('Invalid property catalog page');
+  }
+  return { data: body.data.map(publishedCloudflareRow).filter(Boolean), next_cursor: next };
+}
+
 /** Bounded published slice for customer replies/diagnostics; never an Admin list.
  * One deadline covers all pages and malformed/cyclic cursors fail visibly. */
 export async function listPublishedProperties(limit: number): Promise<Property[]> {

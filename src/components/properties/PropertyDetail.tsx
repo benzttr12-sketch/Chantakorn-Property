@@ -154,7 +154,7 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
   }));
 
   return (
-    <div className="bg-surface-bg min-h-screen pb-24 md:pb-16">
+    <div className="bg-surface-bg min-h-screen pb-[calc(9rem+env(safe-area-inset-bottom,0px))] md:pb-16">
       {/* Schema.org Structured Data */}
       <script
         type="application/ld+json"
@@ -499,10 +499,10 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
       </div>
 
       {/* Sticky Bottom CTA Bar on Mobile */}
-      <div className="md:hidden fixed bottom-14 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-surface-border p-3 shadow-lg flex items-center space-x-2">
+      <div className="property-mobile-actions md:hidden fixed inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-surface-border p-3 shadow-lg flex items-center space-x-2">
         <a
           href={`tel:${property.agent?.phone || '0816040097'}`}
-          className="flex-1 py-2.5 bg-navy-950 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1"
+          className="min-h-11 flex-1 py-2.5 bg-navy-950 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1"
         >
           <Phone className="w-3.5 h-3.5 text-gold-400" />
           <span>โทรด่วน</span>
@@ -521,12 +521,13 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
             }}
             variant="card"
             label="ส่งทาง LINE"
+            className="min-h-11"
           />
         </div>
 
         <a
           href="#inquiry"
-          className="flex-1 py-2.5 bg-linear-to-r/srgb from-gold-400 to-gold-500 text-navy-950 rounded-xl text-xs font-bold flex items-center justify-center space-x-1 shadow-xs"
+          className="min-h-11 flex-1 py-2.5 bg-linear-to-r/srgb from-gold-400 to-gold-500 text-navy-950 rounded-xl text-xs font-bold flex items-center justify-center space-x-1 shadow-xs"
         >
           <Calendar className="w-3.5 h-3.5" />
           <span>นัดชม</span>
