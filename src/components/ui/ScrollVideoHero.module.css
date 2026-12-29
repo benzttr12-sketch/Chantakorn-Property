@@ -1,31 +1,16 @@
 .stage {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  align-items: center;
-  min-height: clamp(29rem, 52svh, 33.75rem);
+  position: absolute;
+  inset: 0;
   overflow: clip;
-  background:
-    radial-gradient(ellipse at 34% 105%, #153e48, transparent 64%),
-    #072431;
+  background: #071f2b;
 }
 
 .media {
   position: absolute;
-  z-index: -1;
   inset: 0;
   pointer-events: none;
   overflow: clip;
   container-type: size;
-}
-
-.media::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background: linear-gradient(90deg, rgb(5 19 29 / 88%), rgb(5 19 29 / 66%) 32%, rgb(5 19 29 / 10%) 68%, transparent),
-    linear-gradient(0deg, rgb(4 17 24 / 56%), transparent 45%);
 }
 
 .video {
@@ -81,93 +66,32 @@
 .drawing g:nth-child(2) path { animation-delay: .42s; }
 .drawing circle { animation: markCorners .45s ease .8s both; }
 
-@media (prefers-reduced-motion: reduce) {
-  .stage[data-playback='auto'] :is(.blueprint, .drawing [pathLength], .drawing circle) {
-    animation: none;
-  }
-}
-
-.stage[data-playback='paused'] :is(.blueprint, .drawing path[pathLength], .drawing circle) {
-  animation-play-state: paused;
-}
-
 .play {
   position: absolute;
-  right: max(2rem, (100% - 76rem) / 2);
-  bottom: 7.25rem;
+  z-index: 3;
+  top: clamp(1rem, 4svh, 2.5rem);
+  right: var(--story-edge);
   display: inline-flex;
-  gap: .55rem;
-  min-height: 2.875rem;
-  min-width: 2.875rem;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgb(255 238 193 / 58%);
-  border-radius: 100px;
-  padding: .5rem 1rem;
-  background: rgb(4 21 30 / 78%);
-  color: white;
+  gap: .55rem;
+  padding-inline: .875rem;
   font-size: .8125rem;
   font-weight: 500;
+  min-width: 2.875rem;
+  height: 2.875rem;
+  border: 1px solid rgb(255 255 255 / 65%);
+  border-radius: 999px;
+  background: rgb(4 21 30 / 69%);
+  color: white;
   backdrop-filter: blur(8px);
 }
 .play svg { color: #ffe1a3; }
-.play:hover { background: #0b2334; }
+.play:hover { background: #0b2334; border-color: #ffe1a3; }
 .stage .play:focus-visible { outline: 3px solid #ffe1a3; outline-offset: 4px; }
 
-/* Offset brass arch frames the photo and the video in the same crop. */
-@media (min-width: 900px) {
-  .stage {
-    --inset: calc(50% - min(3.5vw, 3rem));
-    --curve: clamp(10rem, 17vw, 19rem);
-  }
-
-  .stage::before {
-    content: '';
-    position: absolute;
-    inset: -1.125rem -2px -1px calc(var(--inset) - 1.125rem);
-    border: 1px solid rgb(233 198 134 / 65%);
-    border-top-left-radius: calc(var(--curve) + 1.125rem);
-    pointer-events: none;
-    z-index: -1;
-  }
-
-  .stage::after {
-    content: '';
-    position: absolute;
-    inset: 0 55% 0 0;
-    pointer-events: none;
-    z-index: -1;
-    background: repeating-radial-gradient(ellipse 85% 95% at 0 100%, transparent 0 21px, rgb(235 205 147 / 14%) 22px 22.5px, transparent 23px 32px);
-    mask-image: linear-gradient(65deg, #000, transparent 52%);
-  }
-
-  .media {
-    left: var(--inset);
-    border-top-left-radius: var(--curve);
-  }
-
-  .media::after {
-    background: linear-gradient(0deg, rgb(2 19 25 / 45%), transparent 44%);
-  }
-}
-
-@media (max-width: 899px) {
-  .play { top: 1rem; right: 1rem; bottom: auto; padding: .5rem; }
-  .play span { display: none; }
-}
-
 @media (max-width: 639px) {
-  .stage {
-    align-items: end;
-    min-height: clamp(23rem, 48svh, 28rem);
-  }
-
-  .media::after {
-    background: linear-gradient(0deg, rgb(3 16 25 / 96%), rgb(3 16 25 / 66%) 56%, transparent 95%),
-      linear-gradient(90deg, rgb(3 16 25 / 48%), transparent 85%);
-  }
-
-  .drawing { mask-image: linear-gradient(to bottom, #000 36%, transparent 62%); }
+  .drawing { mask-image: linear-gradient(to bottom, #000 36%, transparent 72%); }
 }
 
 @media (prefers-reduced-motion: no-preference) {

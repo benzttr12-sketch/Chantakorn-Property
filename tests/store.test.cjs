@@ -89,7 +89,7 @@ function loadStore({ backend = 'local', firebase = false, firebaseError = null, 
     vm.runInContext(`(function(require,module,exports){${compiled}\n})`, context)(requireModule, module, module.exports);
     return module.exports;
   }
-  return { store: load(path.join(sourceRoot, 'lib/store/properties-store.ts')), compare: load(path.join(sourceRoot, 'lib/store/compare-store.ts')), flags: load(path.join(sourceRoot, 'lib/backend.ts')), formatCode: load(path.join(sourceRoot, 'lib/format-code.ts')).formatPropertyCode, storage, deletions, mediaDocuments, submissions };
+  return { store: load(path.join(sourceRoot, 'lib/store/properties-store.ts')), flags: load(path.join(sourceRoot, 'lib/backend.ts')), formatCode: load(path.join(sourceRoot, 'lib/format-code.ts')).formatPropertyCode, storage, deletions, mediaDocuments, submissions };
 }
 
 test('local drafts remain manageable while excluded from public lists and every public lookup key', async () => {
@@ -208,14 +208,13 @@ test('an explicit backend selection wins over automatic configuration detection'
   assert.throws(() => loadStore({ backend: 'unsupported', firebase: true }));
 });
 
-test('comparison respects a supplied empty catalog and retains browser-selected IDs', () => {
-  const { store, compare, storage } = loadStore();
-  const fixture = store.getLocalProperties()[0];
-  storage.set('chantakorn_compare_ids', JSON.stringify([fixture.id]));
-  assert.equal(compare.getCompareProperties([fixture])[0].id, fixture.id);
-  assert.equal(compare.getCompareProperties([]).length, 0);
-  assert.equal(compare.getCompareProperties()[0].id, fixture.id);
-  assert.equal(compare.getCompareIds()[0], fixture.id);
+test('favorite toggles preserve other saved properties and their order', () => {
+  const { store, storage } = loadStore();
+  storage.set('chantakorn_favorites', JSON.stringify(['first', 'second']));
+  assert.equal(store.toggleFavoriteId('new'), true);
+  assert.deepEqual(Array.from(store.getFavoriteIds()), ['first', 'second', 'new']);
+  assert.equal(store.toggleFavoriteId('second'), false);
+  assert.deepEqual(JSON.parse(storage.get('chantakorn_favorites')), ['first', 'new']);
 });
 
 test('security-sensitive Firebase paths have regression guards', () => {

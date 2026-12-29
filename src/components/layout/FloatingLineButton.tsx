@@ -3,13 +3,11 @@
 import React, { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { MessageCircle } from 'lucide-react';
-import { getCompareIds } from '@/lib/store/compare-store';
 import { DEFAULT_OFFICIAL_LINE_URL } from '@/lib/utils';
 
 export default function FloatingLineButton() {
   const isHome = usePathname() === '/';
   const [showingHero, setShowingHero] = useState(isHome);
-  const [hasComparison, setHasComparison] = useState(false);
 
   useEffect(() => {
     if (!isHome) return;
@@ -23,23 +21,12 @@ export default function FloatingLineButton() {
     return () => observer.disconnect();
   }, [isHome]);
 
-  useEffect(() => {
-    const updateComparison = () => setHasComparison(getCompareIds().length > 0);
-    updateComparison();
-    window.addEventListener('compare-updated', updateComparison);
-    window.addEventListener('storage', updateComparison);
-    return () => {
-      window.removeEventListener('compare-updated', updateComparison);
-      window.removeEventListener('storage', updateComparison);
-    };
-  }, []);
-
   // On the homepage the full dock needs a wide side gutter to clear the search
   // and listing controls. Narrower layouts have LINE in the header or bottom nav.
-  if (isHome && (showingHero || hasComparison)) return null;
+  if (isHome && showingHero) return null;
 
   return (
-    <aside aria-label="ช่องทางติดต่อ LINE" data-compare-active={hasComparison} className={`mobile-line-dock fixed right-5 z-40 ${isHome ? 'hidden min-[106rem]:block' : ''}`}>
+    <aside aria-label="ช่องทางติดต่อ LINE" className={`mobile-line-dock fixed right-5 z-40 ${isHome ? 'hidden min-[106rem]:block' : ''}`}>
       <a
         href={DEFAULT_OFFICIAL_LINE_URL}
         target="_blank"

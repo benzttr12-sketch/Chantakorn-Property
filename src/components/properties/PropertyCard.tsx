@@ -4,12 +4,11 @@ import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { propertyHref } from '@/components/properties/property-link';
-import { Heart, MapPin, Bed, Bath, Maximize, Images, ImageOff, ArrowRight, ChevronLeft, ChevronRight, Video, Scale } from 'lucide-react';
+import { Heart, Star, MapPin, Bed, Bath, Maximize, Images, ImageOff, ArrowRight, ChevronLeft, ChevronRight, Video } from 'lucide-react';
 import { PropertyCardProps } from '@/lib/types';
 import { landLabel } from '@/lib/consignment-input';
-import { formatPrice, getPropertyStatusBadge, formatThaiNumber, formatPropertyCode } from '@/lib/utils';
+import { formatPrice, getPropertyTypeName, getPropertyStatusBadge, formatThaiNumber, formatPropertyCode } from '@/lib/utils';
 import { getFavoriteIds, toggleFavoriteId } from '@/lib/store/properties-store';
-import { getCompareIds, toggleCompareId } from '@/lib/store/compare-store';
 import { toPropertyThumbUrl } from '@/lib/cloudflare-media-url';
 import SendToLineButton from '@/components/properties/SendToLineButton';
 
@@ -37,14 +36,12 @@ export default function PropertyCard({
 }: PropertyCardProps & { homePreview?: boolean }) {
   const [photoIndex, setPhotoIndex] = useState(0);
   const [isFavorite, setIsFavorite] = useState(false);
-  const [isComparing, setIsComparing] = useState(false);
   const [failedImages, setFailedImages] = useState<string[]>([]);
   const [favoriteFeedback, setFavoriteFeedback] = useState(false);
 
   useEffect(() => {
     const favs = getFavoriteIds();
     setIsFavorite(favs.includes(id));
-    setIsComparing(getCompareIds().includes(id));
     setFavoriteFeedback(false);
     setFailedImages([]);
     setPhotoIndex(0);
@@ -52,15 +49,10 @@ export default function PropertyCard({
     const handleFavUpdate = () => {
       setIsFavorite(getFavoriteIds().includes(id));
     };
-    const handleCompareUpdate = () => {
-      setIsComparing(getCompareIds().includes(id));
-    };
 
     window.addEventListener('favorites-updated', handleFavUpdate);
-    window.addEventListener('compare-updated', handleCompareUpdate);
     return () => {
       window.removeEventListener('favorites-updated', handleFavUpdate);
-      window.removeEventListener('compare-updated', handleCompareUpdate);
     };
   }, [id]);
 
@@ -72,16 +64,6 @@ export default function PropertyCard({
     setFavoriteFeedback(newState);
   };
 
-  const handleToggleCompare = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const result = toggleCompareId(id);
-    setIsComparing(result.added);
-    if (result.message) {
-      alert(result.message);
-    }
-  };
-
   const statusBadge = getPropertyStatusBadge(status);
   const photos = Array.from(new Set([coverImage, ...images])).filter(image => image && !failedImages.includes(image));
   const imageCount = homePreview ? photos.length : images.length || (coverImage ? 1 : 0);
@@ -90,6 +72,7 @@ export default function PropertyCard({
   const sizeLabel = homePreview && landSize > 0 && landSize <= 1e9
     ? landLabel(landSize)
     : `${formatThaiNumber(landSize)} ตร.ว.`;
+  const displayPrice = homePreview && !price ? 'สอบถามราคา' : formatPrice(price, status);
   const displayLocation = location || `${district}, ${province}`;
 
   function changePhoto(direction: number) {
@@ -98,8 +81,8 @@ export default function PropertyCard({
 
   return (
     <div className="property-card group flex h-full flex-col overflow-hidden rounded-2xl border border-[#e8e3da] bg-white shadow-[0_4px_24px_-14px_rgba(11,31,58,0.2)]">
-      {/* 4:3 Image Container with Overlays */}
-      <div className={`relative w-full overflow-hidden bg-slate-100 image-loading-shimmer ${homePreview ? 'aspect-[3/2]' : 'aspect-[4/3]'}`}>
+      {/* Property photos */}
+      <div className={`relative w-full overflow-hidden bg-slate-100 image-loading-shimmer ${homePreview ? 'aspect-[3/2] min-h-48' : 'aspect-[4/3]'}`}>
         <Link href={propertyHref({ id, slug })} className="property-card-image-link relative block w-full h-full">
           {displayImage ? (
             <Image
@@ -141,49 +124,42 @@ export default function PropertyCard({
         )}
 
         {/* Top-Left: Status Badge */}
-        <div className="absolute left-3 top-3 z-10 inline-flex min-h-8 items-center gap-2 rounded-lg border border-white/70 bg-[#fffdf8]/95 px-3 py-1.5 text-xs font-semibold text-navy-950 shadow-sm backdrop-blur-sm">
-          <span>{statusBadge.text}</span>
-          {featured && <span className="border-l border-[#d6b77b]/60 pl-2 text-[#755929]">ทรัพย์เด่น</span>}
+        <div className={`absolute left-3 top-3 z-10 inline-flex min-h-8 items-center rounded-lg border border-white/70 bg-[#fffdf8]/95 py-1.5 text-xs font-semibold text-navy-950 shadow-sm backdrop-blur-sm ${homePreview ? 'max-w-[calc(100%-5rem)] gap-1.5 px-2.5' : 'gap-2 px-3'}`}>
+          {homePreview && featured && <Star className="size-3.5 shrink-0 fill-[#e6b760] text-[#986821]" aria-label="ทรัพย์เด่น" role="img" />}
+          <span className="truncate">{homePreview ? `${statusBadge.text} · ${getPropertyTypeName(type)}` : statusBadge.text}</span>
+          {featured && !homePreview && <span className="border-l border-[#d6b77b]/60 pl-2 text-[#755929]">ทรัพย์เด่น</span>}
         </div>
 
-        {/* Top-Right: Compare & Favorite Buttons */}
-        <div className="absolute right-3 top-3 z-10 flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleToggleCompare}
-            aria-label={isComparing ? 'ยกเลิกการเปรียบเทียบ' : 'เลือกเปรียบเทียบ'}
-            aria-pressed={isComparing}
-            title={isComparing ? 'คลิกเพื่อนำออกจากการเปรียบเทียบ' : 'คลิกเพื่อเลือกเปรียบเทียบ (สูงสุด 4 หลัง)'}
-            className={`property-card-control flex size-11 cursor-pointer items-center justify-center rounded-full shadow-sm backdrop-blur-sm ${
-              isComparing
-                ? 'bg-navy-950 text-[#efe3cb] ring-2 ring-[#d6b77b] font-bold'
-                : 'bg-white/95 text-navy-800 hover:bg-[#f5eedf] hover:text-navy-950'
-            }`}
-          >
-            <Scale className={`w-4 h-4 ${isComparing ? 'stroke-[2.5]' : 'stroke-[2]'}`} />
-          </button>
+        <button
+          type="button"
+          onClick={handleToggleFav}
+          aria-label={isFavorite ? 'ลบออกจากรายการโปรด' : 'บันทึกในรายการโปรด'}
+          aria-pressed={isFavorite}
+          className="property-card-control absolute right-3 top-3 z-10 flex size-11 cursor-pointer items-center justify-center rounded-full bg-white/95 text-slate-700 shadow-sm backdrop-blur-sm hover:bg-white hover:text-red-500"
+        >
+          <span className={`inline-flex ${favoriteFeedback ? 'favorite-pop' : ''}`} onAnimationEnd={() => setFavoriteFeedback(false)}>
+            <Heart
+              aria-hidden="true"
+              className={`w-5 h-5 transition-colors ${
+                isFavorite ? 'fill-red-500 text-red-500' : 'text-slate-600 stroke-[2]'
+              }`}
+            />
+          </span>
+        </button>
 
-          <button
-            type="button"
-            onClick={handleToggleFav}
-            aria-label={isFavorite ? 'ลบออกจากรายการโปรด' : 'บันทึกในรายการโปรด'}
-            aria-pressed={isFavorite}
-            className="property-card-control flex size-11 cursor-pointer items-center justify-center rounded-full bg-white/95 text-slate-700 shadow-sm backdrop-blur-sm hover:bg-white hover:text-red-500"
-          >
-            <span className={`inline-flex ${favoriteFeedback ? 'favorite-pop' : ''}`} onAnimationEnd={() => setFavoriteFeedback(false)}>
-              <Heart
-                aria-hidden="true"
-                className={`w-5 h-5 transition-colors ${
-                  isFavorite ? 'fill-red-500 text-red-500' : 'text-slate-600 stroke-[2]'
-                }`}
-              />
-            </span>
-          </button>
-        </div>
-
-        {/* Bottom Image Overlay: Image Count, Video Badge & Property Code */}
-        <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-10 flex items-center justify-between gap-2 text-xs text-white">
-          <div className="flex items-center space-x-1.5">
+        <div className={`pointer-events-none absolute bottom-3 left-3 right-3 z-10 flex justify-between gap-2 text-xs text-white ${homePreview ? 'items-end' : 'items-center'}`}>
+          {homePreview && (
+            <div className="min-w-0 pl-1">
+              <p className="text-[clamp(1.125rem,5.5vw,1.5rem)] font-semibold leading-tight tracking-tight tabular-nums [overflow-wrap:anywhere]">
+                {displayPrice}
+              </p>
+              <p className="mt-1 flex items-center gap-1.5 font-medium sm:text-sm" title={displayLocation}>
+                <MapPin className="size-4 shrink-0 text-[#ffda94]" aria-hidden="true" />
+                <span className="truncate">{displayLocation}</span>
+              </p>
+            </div>
+          )}
+          <div className={homePreview ? 'flex shrink-0 flex-col items-end gap-1' : 'flex items-center space-x-1.5'}>
             <span className="flex items-center gap-1.5 rounded-md bg-navy-950/60 px-2 py-1 font-medium backdrop-blur-sm">
               <Images className="h-3.5 w-3.5 text-[#efe3cb]" aria-hidden="true" />
               {homePreview && imageCount ? (
@@ -197,24 +173,30 @@ export default function PropertyCard({
               </span>
             )}
           </div>
-          <span className="shrink-0 rounded-md bg-navy-950/60 px-2 py-1 font-mono text-[10px] tracking-wide text-white/90 backdrop-blur-sm">
-            {formatPropertyCode(id)}
-          </span>
+          {!homePreview && (
+            <span className="shrink-0 rounded-md bg-navy-950/60 px-2 py-1 font-mono text-[10px] tracking-wide text-white/90 backdrop-blur-sm">
+              {formatPropertyCode(id)}
+            </span>
+          )}
         </div>
 
         {/* Subtle Scrim */}
-        <div className="absolute inset-0 bg-linear-to-t/srgb from-black/40 via-transparent to-black/10 pointer-events-none" />
+        <div className={`pointer-events-none absolute inset-0 ${homePreview ? 'bg-[linear-gradient(0deg,rgba(3,20,31,0.96),rgba(3,20,31,0.75)_22%,transparent_52%)]' : 'bg-linear-to-t/srgb from-black/40 via-transparent to-black/10'}`} />
       </div>
 
       {/* Card Content */}
-      <div className="flex grow flex-col justify-between bg-white p-5">
-        <div className={homePreview ? 'flex flex-col' : undefined}>
+      <div className={`flex grow flex-col justify-between bg-white ${homePreview ? 'p-4' : 'p-5'}`}>
+        <div>
           {/* Location & Facing Direction */}
           <div className="mb-3 flex items-center justify-between text-xs text-slate-600">
-            <div className="flex items-center truncate mr-2">
-              <MapPin className="mr-1.5 h-3.5 w-3.5 shrink-0 text-[#93713b]" aria-hidden="true" />
-              <span className="truncate font-medium">{displayLocation}</span>
-            </div>
+            {homePreview ? (
+              <span className="font-mono text-[11px] tracking-wide text-[#6f562a]">{formatPropertyCode(id)}</span>
+            ) : (
+              <div className="mr-2 flex items-center truncate">
+                <MapPin className="mr-1.5 h-3.5 w-3.5 shrink-0 text-[#93713b]" aria-hidden="true" />
+                <span className="truncate font-medium">{displayLocation}</span>
+              </div>
+            )}
             {facingDirection && (
               <span className="flex shrink-0 items-center gap-1 rounded-md border border-[#e8dfcf] bg-[#faf7f0] px-2 py-0.5 text-[10px] font-medium text-[#755929]">
                 <span>☯</span>
@@ -230,12 +212,13 @@ export default function PropertyCard({
             </h3>
           </Link>
 
-          {/* Price */}
-          <div className={homePreview ? 'order-first mb-2' : 'mb-4 mt-3'}>
-            <span className={`font-semibold tracking-tight tabular-nums ${homePreview ? 'text-[1.65rem] leading-tight text-[#083749]' : 'text-xl text-navy-950 sm:text-2xl'}`}>
-              {formatPrice(price, status)}
-            </span>
-          </div>
+          {!homePreview && (
+            <div className="mb-4 mt-3">
+              <span className="text-xl font-semibold tracking-tight text-navy-950 tabular-nums sm:text-2xl">
+                {displayPrice}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Specs Bar */}

@@ -332,11 +332,10 @@
 
 /* Keep floating controls above the mobile navigation and home indicator. */
 .mobile-bottom-nav { padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)); }
-.mobile-compare-dock, .mobile-line-dock { bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
-.mobile-line-dock[data-compare-active="true"] { bottom: calc(14rem + env(safe-area-inset-bottom, 0px)); }
+.mobile-line-dock { bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
 
 @media (min-width: 768px) {
-  .mobile-compare-dock, .mobile-line-dock, .mobile-line-dock[data-compare-active="true"] { bottom: 2rem; }
+  .mobile-line-dock { bottom: 2rem; }
 }
 
 .home-experience :is(a, button, input, select, summary):focus-visible {
@@ -357,8 +356,7 @@
   @apply inline-flex min-h-11 items-center gap-1.5 rounded-md text-xs font-medium text-[#735424] hover:underline hover:underline-offset-4 sm:gap-2 sm:text-sm;
 }
 
-.home-mood-option, .home-explore-link { transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease; }
-.home-explore-link:hover { background-color: #f8f5ee; }
+.home-mood-option { transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease; }
 
 /* Shared staff controls keep secondary pages consistent with the workspace. */
 .admin-panel { @apply rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6; }
@@ -366,7 +364,7 @@
 .admin-secondary { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-navy-950 transition-colors hover:border-gold-400 hover:bg-gold-50 disabled:cursor-not-allowed disabled:opacity-50; }
 .admin-workspace :is(a, button, input, select, textarea, summary):focus-visible { outline: 2px solid #c5a059; outline-offset: 3px; }
 
-:is(#home-properties, #home-categories, #home-locations, #home-matchmaker) { scroll-margin-top: 140px; }
+#home-locations { scroll-margin-top: 140px; }
 
 @keyframes homeSceneEnter {
   from { opacity: 0.5; transform: scale(1.035); }
