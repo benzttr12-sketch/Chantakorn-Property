@@ -28,13 +28,13 @@ const chapters = [
   {
     category: 'house', label: 'บ้านในเมือง', kicker: 'HAT YAI',
     heading: 'ถ้าอยากอยู่', accent: 'ในเมืองหาดใหญ่',
-    caption: 'ลองดูเส้นทางจากบ้านไปโรงเรียนของลูก แล้วต่อไปถึงที่ทำงาน',
+    caption: 'จากบ้านไปที่ทำงานหรือโรงเรียนลูก คุณอยากใช้เวลากี่นาที?',
     action: 'ดูบ้านทั้งหมด', image: skyline,
   },
   {
     category: 'land', label: 'ที่ดิน', kicker: 'SONGKHLA',
     heading: 'หรืออยากมี', accent: 'สวนข้างบ้าน',
-    caption: 'เริ่มจากที่ดินในสงขลา เผื่อพื้นที่ให้ตัวบ้าน ทางรถเข้า และสวนที่อยากปลูก',
+    caption: 'เลือกที่ดินให้พอทั้งบ้าน ทางรถเข้า และมุมเล็ก ๆ ไว้ปลูกผัก',
     action: 'ดูที่ดินทั้งหมด', image: landscape,
   },
 ] as const;
@@ -43,7 +43,7 @@ const chapters = [
 function ListingLink({ property }: { property: Property }) {
   const [failed, setFailed] = useState(false);
   const cover = property.cover_image || property.images?.[0];
-  const area = property.land_size > 0 ? landLabel(property.land_size) : '';
+  const area = property.land_size > 0 ? landLabel(property.land_size).replace(/(\d) /g, '$1\u00a0') : '';
   const location = [property.subdistrict, property.district].filter(Boolean).join(' · ');
   return (
     <Link href={propertyHref(property)} className={styles.listing} prefetch={false}>

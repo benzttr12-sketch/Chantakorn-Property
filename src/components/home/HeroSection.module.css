@@ -2,7 +2,7 @@
   --progress: 0;
   --story-edge: max(6vw, (100% - 74rem) / 2);
   --header: 65px;
-  --bottom: calc(4.875rem + env(safe-area-inset-bottom, 0px));
+  --bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
   --gold: #ffdb9d;
   position: relative;
   color: white;
@@ -110,7 +110,7 @@
 .listing:hover { background: #102c38; border-color: var(--gold); }
 .listing img { width: 5.5rem; height: 5rem; object-fit: cover; border-radius: .625rem; }
 .listing > span { min-width: 0; }
-.listing small { color: var(--gold); font-size: .75rem; }
+.listing small { display: block; color: var(--gold); font-size: .75rem; text-wrap: balance; }
 .listing strong { display: block; font-size: 1.25rem; font-weight: 500; }
 .listing span span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .listing svg { margin-left: auto; flex: none; color: var(--gold); }
@@ -235,7 +235,7 @@
 
 @media (max-width: 899px) {
   .content { flex-direction: column; align-items: start; gap: 1.25rem; }
-  .listing { width: min(100%, 19rem); gap: .75rem; padding: .45rem .85rem .45rem .45rem; }
+  .listing { width: min(100%, 21rem); gap: .75rem; padding: .45rem .85rem .45rem .45rem; }
   .listing img { width: 4.5rem; height: 4.125rem; }
   .listing strong { font-size: 1.125rem; }
   .title { font-size: clamp(2.25rem, 10.1vw, 4rem); margin-block: 1rem .7rem; }
