@@ -68,7 +68,7 @@ test('scrolling and chapter navigation share the measured sticky range, in both 
   assert.equal(ui.active(), 'all');
   buttons[2].props.onClick();
   assert.equal(ui.active(), 'land');
-  // A short or reduced-motion viewport lets all three chapters flow normally.
+  // A short viewport lets all three chapters flow normally.
   ui.track.offsetHeight = 650;
   ui.scroll(1200);
   assert.equal(ui.active(), 'all');
