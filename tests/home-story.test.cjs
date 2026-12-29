@@ -48,6 +48,7 @@ function mount(properties = []) {
   return {
     track, scroll, cleanup, render,
     active: () => render().find(node => node.props['data-active'])?.props['data-scene'],
+    videoActive: () => render().find(node => node.props.videoSrc).props.active,
     category: () => category,
   };
 }
@@ -55,10 +56,12 @@ function mount(properties = []) {
 test('scrolling and chapter navigation share the measured sticky range, in both directions', () => {
   const ui = mount();
   assert.equal(ui.active(), 'all');
+  assert.equal(ui.videoActive(), true);
   ui.scroll(270);
   assert.equal(ui.active(), 'all');
   ui.scroll(537);
   assert.equal(ui.active(), 'house');
+  assert.equal(ui.videoActive(), false);
   ui.scroll(2000);
   assert.equal(ui.active(), 'land');
   ui.scroll(600);
@@ -66,6 +69,7 @@ test('scrolling and chapter navigation share the measured sticky range, in both 
   const buttons = ui.render().filter(node => node.type === 'button');
   buttons[0].props.onClick();
   assert.equal(ui.active(), 'all');
+  assert.equal(ui.videoActive(), true);
   buttons[2].props.onClick();
   assert.equal(ui.active(), 'land');
   // A short viewport lets all three chapters flow normally.

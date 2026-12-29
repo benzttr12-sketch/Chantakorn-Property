@@ -61,31 +61,32 @@
 }
 
 /* A manual replay also works with the system's reduced-motion setting. */
-.stage:not([data-playback='auto']) .blueprint { animation: revealHouse 3.5s ease both; }
-.stage:not([data-playback='auto']) .drawing [pathLength] { stroke-dasharray: 1; animation: trace 1.45s cubic-bezier(.25,.6,.35,1) both; }
+.blueprint { animation: revealHouse 3.5s ease both; }
+.drawing [pathLength] { stroke-dasharray: 1; animation: trace 1.45s cubic-bezier(.25,.6,.35,1) both; }
 .drawing g:nth-child(2) path { animation-delay: .42s; }
-.stage:not([data-playback='auto']) .drawing circle { animation: markCorners .45s ease .8s both; }
-
-.stage[data-playback='paused'] :is(.blueprint, .drawing path[pathLength], .drawing circle) {
-  animation-play-state: paused;
-}
+.drawing circle { animation: markCorners .45s ease .8s both; }
 
 .play {
   position: absolute;
   z-index: 3;
   top: clamp(1rem, 4svh, 2.5rem);
   right: var(--story-edge);
-  display: grid;
-  width: 2.875rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  padding-inline: .875rem;
+  font-size: .8125rem;
+  font-weight: 500;
+  min-width: 2.875rem;
   height: 2.875rem;
-  place-items: center;
   border: 1px solid rgb(255 255 255 / 65%);
-  border-radius: 50%;
-  background: rgb(4 21 30 / 48%);
+  border-radius: 999px;
+  background: rgb(4 21 30 / 69%);
   color: white;
   backdrop-filter: blur(8px);
 }
-.play span { display: none; }
+.play svg { color: #ffe1a3; }
 .play:hover { background: #0b2334; border-color: #ffe1a3; }
 .stage .play:focus-visible { outline: 3px solid #ffe1a3; outline-offset: 4px; }
 

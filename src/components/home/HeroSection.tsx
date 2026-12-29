@@ -16,7 +16,7 @@ import type { Property } from '@/lib/types';
 import FloatingSearchBox from './FloatingSearchBox';
 import styles from './HeroSection.module.css';
 
-const heroVideo = `${process.env.NEXT_PUBLIC_BASE_PATH || ''}/videos/chantakorn-home-reveal.mp4`;
+const heroVideo = `${process.env.NEXT_PUBLIC_BASE_PATH || ''}/videos/chantakorn-home-reveal`;
 
 const chapters = [
   {
@@ -135,7 +135,9 @@ export default function HeroSection({ properties, onCategory }: HeroProps) {
               <div key={category} className={styles.scene} data-scene={category} data-active={current === index}>
                 {index === 0 ? (
                   <ScrollVideoHero
-                    videoSrc={heroVideo}
+                    active={current === 0}
+                    videoSrc={`${heroVideo}.mp4?v=2`}
+                    webmSrc={`${heroVideo}.webm`}
                     poster={<Image src={image} alt="" fill priority placeholder="blur" sizes="100vw" className="object-cover object-[68%_center]" />}
                   />
                 ) : (

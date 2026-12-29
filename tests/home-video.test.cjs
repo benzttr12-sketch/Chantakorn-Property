@@ -9,127 +9,152 @@ const source = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src/c
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
 }).outputText;
 
-function mount({ motion = true, saveData = false } = {}) {
-  const media = Object.assign(new EventTarget(), { matches: motion });
-  const stage = {
-    offsetHeight: 500, dataset: {},
-    style: { setProperty() {}, removeProperty() {} },
-    removeAttribute() { delete this.dataset.scrub; },
-  };
+function mount({ reduced = false, saveData = false, failure } = {}) {
+  const media = Object.assign(new EventTarget(), { matches: reduced });
+  const connection = Object.assign(new EventTarget(), { saveData });
+  const document = Object.assign(new EventTarget(), { hidden: false });
   const video = Object.assign(new EventTarget(), {
-    canPlayType: () => 'probably', duration: 5, currentTime: 0, dataset: {}, load() {},
-    paused: true,
-    getAttribute(key) { return this[key]; },
-    pause() { this.paused = true; },
-    play() { this.paused = false; this.dispatchEvent(new Event('playing')); return Promise.resolve(); },
-    removeAttribute(key) {
-      if (key === 'src') delete this.src;
-      if (key === 'data-visible') delete this.dataset.visible;
+    paused: true, currentTime: 0, dataset: {}, attempts: 0,
+    pause() { this.paused = true; this.dispatchEvent(new Event('pause')); },
+    play() {
+      this.attempts++;
+      if (failure) return Promise.reject({ name: failure });
+      this.paused = false;
+      this.dispatchEvent(new Event('playing'));
+      return Promise.resolve();
     },
+    removeAttribute() { delete this.dataset.visible; },
   });
-  let frame, effect;
-  const refs = [stage, video], state = [];
-  let button, end, cursor, ref;
+  let intersect, stateIndex, refIndex, button, player, sources, effects;
+  const refs = [{ current: video }, { current: null }], state = [];
   const React = {
     createElement(type, props) {
       if (type === 'button') button = props;
-      if (props?.onAnimationEnd) end = props.onAnimationEnd;
+      if (type === 'video') player = props;
+      if (type === 'source') sources.push(props);
     },
-    useRef: () => ({ current: refs[ref++] }),
+    useRef: () => refs[refIndex++],
     useState(initial) {
-      const index = cursor++;
+      const index = stateIndex++;
       state[index] ??= initial;
-      return [state[index], value => { state[index] = typeof value === 'function' ? value(state[index]) : value; }];
+      return [state[index], value => { state[index] = value; }];
     },
-    useEffect: callback => { effect = callback; },
+    useEffect(callback) { effects.push(callback); },
   };
-  const window = Object.assign(new EventTarget(), {
-    scrollY: 0, matchMedia: () => media,
-    requestAnimationFrame(callback) { frame = callback; return 1; },
-    cancelAnimationFrame() { frame = undefined; },
-  });
   const exports = {};
   vm.runInNewContext(source, {
-    exports, React, window, navigator: { connection: { saveData } },
+    exports, React, document, window: { matchMedia: () => media }, navigator: { connection },
+    IntersectionObserver: class {
+      constructor(callback) { intersect = callback; }
+      observe() {}
+      disconnect() { intersect = null; }
+    },
     require: name => name === 'react' ? React : { default: {} },
   });
-  function render() {
-    cursor = ref = 0;
-    exports.default({ videoSrc: '/site/videos/hero.mp4' });
+  function render(active = true) {
+    stateIndex = refIndex = 0;
+    effects = [];
+    sources = [];
+    exports.default({ videoSrc: '/site/videos/hero.mp4', webmSrc: '/site/videos/hero.webm', active });
     return button;
   }
   render();
-  const cleanup = effect();
-  function scroll(y) {
-    window.scrollY = y;
-    window.dispatchEvent(new Event('scroll'));
-    const update = frame;
-    frame = undefined;
-    update?.();
-  }
-  return { media, video, scroll, cleanup, render, finish: () => end({ target: stage, currentTarget: stage }) };
+  const cleanup = effects[0]();
+  effects[1]();
+  return {
+    media, video, render, player, sources, cleanup,
+    intersect(visible) { intersect([{ isIntersecting: visible }]); },
+    select(active) { render(active); effects[1](); },
+    hide(hidden) { document.hidden = hidden; document.dispatchEvent(new Event('visibilitychange')); },
+    allowPlay() { failure = null; },
+  };
 }
 
-test('homepage video follows scrolling in both directions and stops on reduced motion', () => {
-  const { video, media, scroll, cleanup } = mount();
-  assert.equal(video.src, '/site/videos/hero.mp4');
-  video.dispatchEvent(new Event('loadeddata'));
-  assert.equal(video.dataset.visible, 'true');
-  scroll(200);
-  assert.ok(video.currentTime > 2 && video.currentTime < 3);
-  scroll(900);
-  assert.ok(video.currentTime > 4.9 && video.currentTime < video.duration);
-  scroll(0);
-  assert.equal(video.currentTime, 0);
-  media.matches = false;
-  media.dispatchEvent(new Event('change'));
-  scroll(250);
-  assert.equal(video.currentTime, 0);
-  assert.equal(video.src, undefined);
-  assert.equal(video.dataset.visible, undefined);
-  cleanup();
+test('opening video loops silently and starts when visible without a scroll gesture', () => {
+  const ui = mount();
+  assert.equal(ui.player.loop, true);
+  assert.equal(ui.player.muted, true);
+  assert.equal(ui.player.playsInline, true);
+  assert.equal(ui.player.preload, 'none');
+  assert.deepEqual(ui.sources.map(s => s.src), ['/site/videos/hero.mp4', '/site/videos/hero.webm']);
+  assert.equal(ui.video.attempts, 0);
+  ui.intersect(true);
+  assert.equal(ui.video.muted, true);
+  assert.equal(ui.video.paused, false);
+  assert.equal(ui.video.dataset.visible, 'true');
+  assert.equal(ui.render()['aria-label'], 'พักวิดีโอ');
+  ui.cleanup();
+  assert.equal(ui.video.paused, true);
 });
 
-test('explicit playback works in reduced motion, pauses, resumes and replays from the start', () => {
-  const { video, scroll, cleanup, render, finish } = mount({ motion: false });
-  render().onClick();
-  assert.equal(video.src, '/site/videos/hero.mp4');
-  assert.equal(video.dataset.visible, 'true');
-  assert.equal(video.paused, false);
-  video.currentTime = 1.2;
-  render().onClick();
-  assert.equal(video.paused, true);
-  scroll(200);
-  render().onClick();
-  assert.equal(video.currentTime, 1.2);
-  assert.equal(video.paused, false);
-  render();
-  finish();
-  assert.equal(video.paused, true);
-  render().onClick();
-  assert.equal(video.currentTime, 0);
-  cleanup();
+test('chapter changes, page visibility and leaving the viewport pause and resume without seeking', () => {
+  const ui = mount();
+  ui.intersect(true);
+  ui.video.currentTime = 2.4;
+  ui.select(false);
+  assert.equal(ui.video.paused, true);
+  ui.hide(true);
+  ui.select(true);
+  assert.equal(ui.video.paused, true);
+  ui.hide(false);
+  assert.equal(ui.video.paused, false);
+  ui.intersect(false);
+  assert.equal(ui.video.paused, true);
+  ui.intersect(true);
+  assert.equal(ui.video.paused, false);
+  assert.equal(ui.video.currentTime, 2.4);
+  ui.cleanup();
 });
 
-test('manual playback wins over pending seeks from the scroll video', () => {
-  const { video, scroll, render, cleanup } = mount();
-  scroll(200);
-  render().onClick();
-  video.dispatchEvent(new Event('seeked'));
-  scroll(300);
-  assert.equal(video.currentTime, 0);
-  cleanup();
+test('a deliberate pause survives changing scenes and tabs', () => {
+  const ui = mount();
+  ui.intersect(true);
+  ui.render().onClick();
+  ui.select(false);
+  ui.select(true);
+  ui.hide(true);
+  ui.hide(false);
+  assert.equal(ui.video.attempts, 1);
+  assert.equal(ui.video.paused, true);
+  ui.render().onClick();
+  assert.equal(ui.video.paused, false);
+  ui.cleanup();
 });
 
-test('save-data and reduced motion skip the download, and a video error leaves the poster visible', () => {
-  for (const options of [{ motion: false }, { saveData: true }]) {
-    const { video, cleanup } = mount(options);
-    assert.equal(video.src, undefined);
-    cleanup();
+test('reduced motion and data saving wait for a gesture and new preferences stop playback', () => {
+  for (const options of [{ reduced: true }, { saveData: true }]) {
+    const ui = mount(options);
+    ui.intersect(true);
+    assert.equal(ui.video.attempts, 0);
+    ui.render().onClick();
+    assert.equal(ui.video.paused, false);
+    ui.select(false);
+    ui.select(true);
+    assert.equal(ui.video.paused, false);
+    ui.cleanup();
   }
-  const { video, cleanup } = mount();
-  video.dispatchEvent(new Event('loadeddata'));
-  video.dispatchEvent(new Event('error'));
-  assert.equal(video.dataset.visible, undefined);
-  cleanup();
+  const ui = mount();
+  ui.intersect(true);
+  ui.media.matches = true;
+  ui.media.dispatchEvent(new Event('change'));
+  assert.equal(ui.video.paused, true);
+  ui.cleanup();
+});
+
+test('blocked autoplay can be retried and missing codecs keep the poster and manual illustration', async () => {
+  const ui = mount({ failure: 'NotAllowedError' });
+  ui.intersect(true);
+  await Promise.resolve();
+  assert.equal(ui.video.dataset.visible, undefined);
+  assert.equal(ui.render()['aria-label'], 'เล่นวิดีโอ');
+  ui.allowPlay();
+  ui.render().onClick();
+  assert.equal(ui.video.paused, false);
+  ui.cleanup();
+  const fallback = mount({ failure: 'NotSupportedError' });
+  fallback.intersect(true);
+  await Promise.resolve();
+  assert.equal(fallback.video.dataset.visible, undefined);
+  assert.equal(fallback.render()['aria-label'], 'เล่นภาพเคลื่อนไหว');
+  fallback.cleanup();
 });

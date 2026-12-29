@@ -1,147 +1,153 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pause, Play, RotateCcw } from 'lucide-react';
+import { Pause, Play } from 'lucide-react';
 import HouseDrawing from './HouseDrawing';
 import styles from './ScrollVideoHero.module.css';
 
-type Playback = 'auto' | 'playing' | 'paused' | 'finished';
+type Controls = {
+  setActive: (value: boolean) => void;
+  toggle: () => void;
+};
 
 export default function ScrollVideoHero({
   poster,
   videoSrc,
+  webmSrc,
+  active,
 }: {
   poster: ReactNode;
   videoSrc: string;
+  webmSrc: string;
+  active: boolean;
 }) {
-  const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [playback, setPlayback] = useState<Playback>('auto');
-  const [run, setRun] = useState(0);
+  const controls = useRef<Controls | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [unsupported, setUnsupported] = useState(false);
+  const [drawing, setDrawing] = useState(false);
 
   useEffect(() => {
-    const stage = stageRef.current;
     const video = videoRef.current;
-    if (!stage || !video) return;
+    if (!video) return;
 
-    const motion = window.matchMedia('(prefers-reduced-motion: no-preference) and (min-height: 600px)');
-    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    let frame = 0;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const connection = (navigator as Navigator & { connection?: EventTarget & { saveData?: boolean } }).connection;
+    let intent: 'auto' | 'play' | 'pause' = 'auto';
+    let selected = false;
+    let visible = typeof IntersectionObserver === 'undefined';
+    let attempt = 0;
+    video.muted = true;
+    setUnsupported(false);
 
-    function update() {
-      frame = 0;
-      if (!stage || !video || !stage.dataset.scrub || !Number.isFinite(video.duration)) return;
-      const height = stage.offsetHeight;
-      if (!height) return;
-      const progress = Math.min(1, Math.max(0, window.scrollY / (height * 0.8)));
-      const time = progress * Math.max(0, video.duration - 1 / 24);
-      if (!video.seeking && Math.abs(video.currentTime - time) > 1 / 30) video.currentTime = time;
-    }
-
-    function scheduleUpdate() {
-      if (stage?.dataset.scrub && !frame) frame = window.requestAnimationFrame(update);
-    }
-
-    function reset() {
-      window.cancelAnimationFrame(frame);
-      frame = 0;
-      stage?.removeAttribute('data-scrub');
-      video?.removeAttribute('data-visible');
-    }
-
-    function syncPreference() {
-      if (!stage || !video) return;
-      reset();
-      setPlayback('auto');
-      video.pause();
-      if (motion.matches && !connection?.saveData && video.canPlayType('video/mp4')) {
-        stage.dataset.scrub = 'true';
-        video.src = videoSrc;
-        scheduleUpdate();
-      } else {
-        video.removeAttribute('src');
-        video.load();
+    // The opening shot can be underneath a different pinned scene and still
+    // intersect the viewport. Only play when both conditions are satisfied.
+    function sync() {
+      if (!video) return;
+      const canStart = intent === 'play' || (intent === 'auto' && !reduced.matches && !connection?.saveData);
+      if (!selected || !visible || document.hidden || !canStart) {
+        attempt++;
+        video.pause();
+        setPlaying(false);
+        return;
       }
+      if (!video.paused) return;
+      const request = ++attempt;
+      void video.play().catch(error => {
+        if (request !== attempt) return;
+        setPlaying(false);
+        // A blocked autoplay can be retried from the button. Only offer the
+        // illustration if the browser cannot play either video format.
+        if (error.name === 'NotSupportedError') {
+          video.removeAttribute('data-visible');
+          setUnsupported(true);
+        }
+      });
     }
 
     function showFrame() {
-      if (video && (stage?.dataset.scrub || !video.paused)) video.dataset.visible = 'true';
-      scheduleUpdate();
+      if (!video || video.paused) return;
+      video.dataset.visible = 'true';
+      setPlaying(true);
+    }
+    function paused() {
+      if (video?.paused) setPlaying(false);
+    }
+    function preferencesChanged() {
+      if (intent !== 'pause') intent = 'auto';
+      sync();
     }
 
-    video.addEventListener('loadedmetadata', scheduleUpdate);
-    video.addEventListener('loadeddata', showFrame);
-    video.addEventListener('playing', showFrame);
-    video.addEventListener('seeked', showFrame);
-    video.addEventListener('error', reset);
-    window.addEventListener('scroll', scheduleUpdate, { passive: true });
-    window.addEventListener('resize', scheduleUpdate);
-    motion.addEventListener('change', syncPreference);
-    syncPreference();
-
-    return () => {
-      reset();
-      motion.removeEventListener('change', syncPreference);
-      window.removeEventListener('scroll', scheduleUpdate);
-      window.removeEventListener('resize', scheduleUpdate);
-      video.removeEventListener('loadedmetadata', scheduleUpdate);
-      video.removeEventListener('loadeddata', showFrame);
-      video.removeEventListener('playing', showFrame);
-      video.removeEventListener('seeked', showFrame);
-      video.removeEventListener('error', reset);
-      video.removeAttribute('src');
-      video.load();
+    controls.current = {
+      setActive(value) {
+        selected = value;
+        sync();
+      },
+      toggle() {
+        intent = video.paused ? 'play' : 'pause';
+        sync();
+      },
     };
-  }, [videoSrc]);
 
-  function togglePlayback() {
-    const stage = stageRef.current;
-    const video = videoRef.current;
-    if (!stage || !video) return;
-    // Stop queued scroll seeks before taking manual control, including on resume.
-    stage.removeAttribute('data-scrub');
-    if (playback === 'playing') {
-      video.pause();
-      setPlayback('paused');
-      return;
-    }
-
-    if (playback !== 'paused') setRun(previous => previous + 1);
-    setPlayback('playing');
-    // The line drawing still plays over the poster if the browser cannot decode MP4.
-    if (!video.canPlayType('video/mp4')) return;
-    if (!video.getAttribute('src') || video.error) video.src = videoSrc;
-    if (playback !== 'paused') video.currentTime = 0;
-    void video.play().catch(() => {
-      if (video.paused && !stage.dataset.scrub) video.removeAttribute('data-visible');
+    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
     });
-  }
+    observer?.observe(video);
+    video.addEventListener('playing', showFrame);
+    video.addEventListener('pause', paused);
+    document.addEventListener('visibilitychange', sync);
+    reduced.addEventListener('change', preferencesChanged);
+    connection?.addEventListener?.('change', preferencesChanged);
+    return () => {
+      attempt++;
+      controls.current = null;
+      observer?.disconnect();
+      video.removeEventListener('playing', showFrame);
+      video.removeEventListener('pause', paused);
+      document.removeEventListener('visibilitychange', sync);
+      reduced.removeEventListener('change', preferencesChanged);
+      connection?.removeEventListener?.('change', preferencesChanged);
+      video.pause();
+    };
+  }, [videoSrc, webmSrc]);
 
-  const playing = playback === 'playing';
-  const label = playing ? 'พักภาพเคลื่อนไหว' : playback === 'paused' ? 'เล่นต่อ' : playback === 'finished' ? 'เล่นอีกครั้ง' : 'เล่นภาพเคลื่อนไหว';
-  const Icon = playing ? Pause : playback === 'finished' ? RotateCcw : Play;
+  useEffect(() => {
+    controls.current?.setActive(active);
+    if (!active) setDrawing(false);
+  }, [active, videoSrc, webmSrc]);
+
+  const running = unsupported ? drawing : playing;
+  const label = unsupported
+    ? drawing ? 'หยุดภาพเคลื่อนไหว' : 'เล่นภาพเคลื่อนไหว'
+    : playing ? 'พักวิดีโอ' : 'เล่นวิดีโอ';
+  const Icon = running ? Pause : Play;
 
   return (
-    <div ref={stageRef} className={styles.stage} data-playback={playback}>
+    <div className={styles.stage}>
       <div aria-hidden="true" className={styles.media}>
         {poster}
-        <video ref={videoRef} className={styles.video} muted playsInline preload="metadata" tabIndex={-1} />
-        <div
-          key={run}
-          className={styles.blueprint}
-          onAnimationEnd={event => {
-            if (event.target === event.currentTarget && playing) {
-              videoRef.current?.pause();
-              setPlayback('finished');
-            }
-          }}
-        >
-          <HouseDrawing />
-        </div>
+        <video ref={videoRef} className={styles.video} muted loop playsInline preload="none" tabIndex={-1}>
+          <source src={videoSrc} type="video/mp4" />
+          <source src={webmSrc} type="video/webm" />
+        </video>
+        {unsupported && drawing && (
+          <div className={styles.blueprint} onAnimationEnd={event => {
+            if (event.target === event.currentTarget) setDrawing(false);
+          }}>
+            <HouseDrawing />
+          </div>
+        )}
       </div>
-      <button type="button" className={styles.play} onClick={togglePlayback} aria-label={label} title={label}>
-        <Icon size={17} aria-hidden="true" fill={playback === 'finished' ? 'none' : 'currentColor'} />
-        <span>{label}</span>
+      <button
+        type="button"
+        className={styles.play}
+        onClick={() => unsupported ? setDrawing(!drawing) : controls.current?.toggle()}
+        aria-label={label}
+        title={label}
+      >
+        <Icon size={16} aria-hidden="true" fill="currentColor" />
+        {!running && <span>{label}</span>}
       </button>
     </div>
   );
