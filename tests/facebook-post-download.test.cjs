@@ -70,6 +70,7 @@ function component({ property = listing, fetchPhoto = src => new Blob([src], { t
         formatPrice: String, formatPropertyCode: () => 'CK-01', getPropertyTypeName: () => 'บ้าน',
       };
       if (name === '@/components/admin/StaffPropertyImage') return 'StaffPropertyImage';
+      if (name === '@/components/admin/FacebookGroupPostPanel') return 'FacebookGroupPostPanel';
       if (name === '@/lib/property-photo-download') return {
         fetchPropertyPhoto: async (src, propertyId, signal) => {
           requests.push({ src, propertyId, signal });
