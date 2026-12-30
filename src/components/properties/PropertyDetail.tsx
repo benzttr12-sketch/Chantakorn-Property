@@ -18,6 +18,7 @@ import {
   Compass,
   Copy
 } from 'lucide-react';
+import FacebookGroupShare from '@/components/properties/FacebookGroupShare';
 import PropertyGallery from '@/components/properties/PropertyGallery';
 import PropertySpecs from '@/components/properties/PropertySpecs';
 import PropertyVideoTour from '@/components/properties/PropertyVideoTour';
@@ -252,6 +253,7 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
 
             {/* 2. Photo Gallery Component */}
             <PropertyGallery
+              groupAction={property.published ? <FacebookGroupShare key={property.id} property={property} /> : null}
               id={property.id}
               title={property.title}
               images={property.images.length ? property.images : [property.cover_image]}
