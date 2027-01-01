@@ -10,12 +10,17 @@ import {
   validateFacebookGroups,
   validatePostLog,
 } from '@/lib/facebook-groups';
+import {
+  type FacebookQueueSettings,
+  validateQueueSettings,
+} from '@/lib/facebook-queue';
 
 const GROUPS_DOC_ID = 'facebook_groups';
 const POSTS_DOC_ID = 'facebook_group_posts';
+const QUEUE_CONFIG_DOC_ID = 'facebook_queue';
 
 // Local/demo mode keeps group data private to this loaded module.
-const localSettings = new Map<string, { groups?: TeamFacebookGroup[]; entries?: FacebookGroupPostEntry[] }>();
+const localSettings = new Map<string, { groups?: TeamFacebookGroup[]; entries?: FacebookGroupPostEntry[]; dailyLimit?: number }>();
 
 async function requireFirebaseSession() {
   if (!db) throw new Error('ระบบฐานข้อมูล Firebase ยังไม่ได้ตั้งค่า');
@@ -94,4 +99,30 @@ export async function recordFacebookGroupPost(
   });
   localSettings.set(POSTS_DOC_ID, { entries: next });
   return next;
+}
+
+export async function loadFacebookQueueSettings(): Promise<FacebookQueueSettings> {
+  if (dataBackend === 'firebase') {
+    const { database } = await requireFirebaseSession();
+    const snapshot = await getDocFromServer(doc(database, 'settings', QUEUE_CONFIG_DOC_ID));
+    return snapshot.exists() ? validateQueueSettings(snapshot.data()) : validateQueueSettings(null);
+  }
+  return validateQueueSettings(localSettings.get(QUEUE_CONFIG_DOC_ID));
+}
+
+export async function saveFacebookQueueSettings(
+  settings: FacebookQueueSettings,
+): Promise<FacebookQueueSettings> {
+  const validated = validateQueueSettings(settings);
+  if (dataBackend === 'firebase') {
+    const { database, userId } = await requireFirebaseSession();
+    await setDoc(doc(database, 'settings', QUEUE_CONFIG_DOC_ID), {
+      dailyLimit: validated.dailyLimit,
+      updated_at: new Date().toISOString(),
+      updated_by: userId,
+    });
+    return validated;
+  }
+  localSettings.set(QUEUE_CONFIG_DOC_ID, { dailyLimit: validated.dailyLimit });
+  return validated;
 }

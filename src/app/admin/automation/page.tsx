@@ -1,6 +1,7 @@
 'use client';
 
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   Check,
@@ -102,14 +103,23 @@ function PostHelperContent() {
 
   return (
     <div className="space-y-6 pb-8">
-      <header>
-        <p className="text-[11px] font-semibold tracking-wider text-gold-700">ช่วยเขียนโพสต์</p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-navy-950 sm:text-3xl">
-          ร่างข้อความโพสต์ Facebook / LINE
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">
-          เลือกทรัพย์ เลือกช่องทาง แล้วคัดลอกไปโพสต์หรือส่งให้ลูกค้าได้ทันที
-        </p>
+      <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-[11px] font-semibold tracking-wider text-gold-700">ช่วยเขียนโพสต์</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-navy-950 sm:text-3xl">
+            ร่างข้อความโพสต์ Facebook / LINE
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            เลือกทรัพย์ เลือกช่องทาง แล้วคัดลอกไปโพสต์หรือส่งให้ลูกค้าได้ทันที
+          </p>
+        </div>
+        <Link
+          href="/admin/facebook-queue"
+          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 text-xs font-bold text-[#1877F2] hover:bg-blue-100"
+        >
+          <Facebook className="h-4 w-4" />
+          เปิดคิวโพสต์ Facebook รายวัน
+        </Link>
       </header>
 
       {error && (

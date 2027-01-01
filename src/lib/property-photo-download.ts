@@ -4,6 +4,7 @@ import { doc, getDocFromServer } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import { cloudflarePropertyPreviewUrl, fetchStaffPropertyPreview } from '@/lib/cloudflare-property-preview';
 import { formatPropertyCode } from '@/lib/format-code';
+import type { Property } from '@/lib/types';
 
 const extensions: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -101,4 +102,47 @@ export function savePhotoDownload(blob: Blob, filename: string): void {
     // Browsers can start reading the URL after click() returns, especially on mobile.
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
+}
+
+export function collectPropertyPhotos(
+  property: Pick<Property, 'cover_image' | 'images'>,
+): string[] {
+  return [...new Set([property.cover_image, ...(property.images || [])]
+    .filter((photo): photo is string => typeof photo === 'string' && photo.trim().length > 0))];
+}
+
+/** Download every deduplicated photo of a listing as a single store-mode ZIP archive. */
+export async function downloadPropertyPhotosArchive(
+  property: Pick<Property, 'id' | 'cover_image' | 'images'>,
+  options: {
+    signal?: AbortSignal;
+    onProgress?: (completed: number, total: number) => void;
+  } = {},
+): Promise<number> {
+  const { signal, onProgress } = options;
+  signal?.throwIfAborted();
+  const photos = collectPropertyPhotos(property);
+  if (photos.length === 0) {
+    throw new Error('ทรัพย์นี้ยังไม่มีรูปภาพสำหรับดาวน์โหลด');
+  }
+
+  const files: Record<string, Uint8Array> = {};
+  for (const [index, src] of photos.entries()) {
+    signal?.throwIfAborted();
+    const blob = await fetchPropertyPhoto(src, property.id, signal);
+    signal?.throwIfAborted();
+    const filename = propertyPhotoFilename(property.id, index, blob.type);
+    files[filename] = new Uint8Array(await blob.arrayBuffer());
+    signal?.throwIfAborted();
+    onProgress?.(index + 1, photos.length);
+  }
+
+  const { zipSync } = await import('fflate');
+  signal?.throwIfAborted();
+  const zip = new Uint8Array(zipSync(files, { level: 0 }));
+  savePhotoDownload(
+    new Blob([zip], { type: 'application/zip' }),
+    `${formatPropertyCode(property.id)}-facebook-photos.zip`,
+  );
+  return photos.length;
 }

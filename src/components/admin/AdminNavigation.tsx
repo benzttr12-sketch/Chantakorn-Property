@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { BriefcaseBusiness, Building2, ChevronRight, LayoutDashboard, MessageSquare, Settings, Sparkles, UserCheck, Users, type LucideIcon } from 'lucide-react';
+import { BriefcaseBusiness, Building2, ChevronRight, Facebook, LayoutDashboard, MessageSquare, Settings, Sparkles, UserCheck, Users, type LucideIcon } from 'lucide-react';
 import type { UserProfile } from '@/lib/types';
 
 type NavigationItem = { label: string; href: string; icon: LucideIcon; adminOnly?: boolean };
@@ -9,6 +9,7 @@ const navigationGroups: Array<{ id: string; label: string; items: NavigationItem
     { label: 'จัดการทรัพย์', href: '/admin/properties', icon: Building2 },
     { label: 'ลูกค้าและนัดชม', href: '/admin/inquiries', icon: MessageSquare },
     { label: 'ช่วยเขียนโพสต์', href: '/admin/automation', icon: Sparkles },
+    { label: 'คิวโพสต์ Facebook', href: '/admin/facebook-queue', icon: Facebook },
   ] },
   { id: 'team', label: 'เว็บไซต์และทีม', items: [
     ...(process.env.NEXT_PUBLIC_STATIC_EXPORT === 'true' ? [] : [

@@ -43,6 +43,7 @@ test('streamlined navigation shows all core admin pages directly without collaps
     '/admin/properties',
     '/admin/inquiries',
     '/admin/automation',
+    '/admin/facebook-queue',
     '/admin/portfolio',
     '/admin/agents',
     '/admin/users',
@@ -65,6 +66,8 @@ test('nested routes identify the active destination and page title', () => {
   }
   assert.equal(nodes(render('/admin/automation')).find(node => node.type === 'Link' && node.props.href === '/admin/automation').props['aria-current'], 'page');
   assert.equal(getAdminPageTitle('/admin/automation'), 'ช่วยเขียนโพสต์');
+  assert.equal(nodes(render('/admin/facebook-queue')).find(node => node.type === 'Link' && node.props.href === '/admin/facebook-queue').props['aria-current'], 'page');
+  assert.equal(getAdminPageTitle('/admin/facebook-queue'), 'คิวโพสต์ Facebook');
   assert.equal(getAdminPageTitle('/admin/profile'), 'โปรไฟล์ของฉัน');
 });
 
@@ -75,6 +78,7 @@ test('agent navigation retains inquiry count and hides administrator pages', () 
   assert.equal(links.some(node => node.props.href === '/admin/users'), false);
   assert.equal(links.some(node => node.props.href === '/admin/portfolio'), false);
   assert.ok(links.some(node => node.props.href === '/admin/settings'));
+  assert.ok(links.some(node => node.props.href === '/admin/facebook-queue'));
   const inquiries = links.find(node => node.props.href === '/admin/inquiries');
   assert.ok(nodes(inquiries).some(node => node.props['aria-label'] === '12 รายการใหม่'));
   inquiries.props.onClick();

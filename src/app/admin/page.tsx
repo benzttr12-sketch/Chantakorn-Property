@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import StaffPropertyImage from '@/components/admin/StaffPropertyImage';
-import { ArrowRight, Building2, Check, CheckCircle2, Copy, Edit3, ExternalLink, FileText, LoaderCircle, MessageCircle, MessageSquare, Phone, Plus, RefreshCw, Sparkles, UserCheck } from 'lucide-react';
+import { ArrowRight, Building2, Check, CheckCircle2, Copy, Edit3, ExternalLink, Facebook, FileText, LoaderCircle, MessageCircle, MessageSquare, Phone, Plus, RefreshCw, Sparkles, UserCheck } from 'lucide-react';
 import { fetchAdminCatalog, fetchInquiries, updateInquiryStatus } from '@/lib/store/properties-store';
 import type { Inquiry, Property } from '@/lib/types';
 import { formatPrice, formatPropertyCode, formatThaiDate, propertyHref } from '@/lib/utils';
@@ -141,6 +141,7 @@ export default function AdminDashboardPage() {
           <Link href="/admin/properties" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-navy-950 hover:border-gold-300 hover:bg-gold-50"><Building2 className="h-3.5 w-3.5 text-gold-700" />จัดการทรัพย์</Link>
           <Link href="/admin/inquiries?filter=new" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-navy-950 hover:border-gold-300 hover:bg-gold-50"><MessageSquare className="h-3.5 w-3.5 text-gold-700" />ลูกค้ารอติดต่อ{newInquiries.length > 0 ? ` (${newInquiries.length})` : ''}</Link>
           <Link href="/admin/automation" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-navy-950 hover:border-gold-300 hover:bg-gold-50"><Sparkles className="h-3.5 w-3.5 text-gold-700" />ช่วยเขียนโพสต์</Link>
+          <Link href="/admin/facebook-queue" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-navy-950 hover:border-blue-300 hover:bg-blue-50"><Facebook className="h-3.5 w-3.5 text-[#1877F2]" />คิวโพสต์ Facebook</Link>
           <Link href="/admin/agents" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-navy-950 hover:border-gold-300 hover:bg-gold-50"><UserCheck className="h-3.5 w-3.5 text-gold-700" />นายหน้าแนะนำ</Link>
           <button type="button" onClick={() => void handleCopyWebsiteLink()} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-600 hover:border-gold-300 hover:text-navy-950">
             {copiedWebsite ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5 text-slate-400" />}
