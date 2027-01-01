@@ -1,4 +1,12 @@
-export interface FacebookGroup {
+import type { Property } from '@/lib/types';
+import { propertyUrl } from '@/lib/property-link';
+
+/** Lightweight shortcut saved per-browser by PR #141's FacebookGroupShare component. */
+export type FacebookGroup = { name: string; url: string };
+export const GROUP_STORAGE_KEY = 'chantakorn.facebook-groups.v1';
+
+/** Team-shared Facebook group stored in Firestore (`settings/facebook_groups`). */
+export interface TeamFacebookGroup {
   id: string;
   name: string;
   url: string;
@@ -31,7 +39,9 @@ const ALLOWED_FACEBOOK_HOSTS = new Set([
   'mbasic.facebook.com',
 ]);
 
-const GROUP_KEY_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
+const RESERVED_GROUP_SEGMENTS = /^(feed|discover|create|joins?|groups|search|yourgroups|notifications|pending|invites)$/i;
+const GROUP_KEY_PATTERN = /^[a-zA-Z0-9._-]{1,100}$/;
+const SHARE_KEY_PATTERN = /^\/share\/g\/([a-zA-Z0-9_-]{4,100})\/?$/;
 
 function generateGroupId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -40,50 +50,96 @@ function generateGroupId(): string {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
 }
 
-/**
- * Normalize a Facebook group URL to `https://www.facebook.com/groups/<key>/`.
- * Returns null for non-group URLs, disallowed hosts, invalid schemes, or empty strings.
- */
-export function normalizeFacebookGroupUrl(input: string): string | null {
+// Keep only the group destination. Never carry over tracking, post IDs or redirects.
+export function facebookGroupUrl(input: string): string | null {
   if (typeof input !== 'string') return null;
-  const trimmed = input.trim();
-  if (!trimmed) return null;
-
-  let candidate = trimmed;
-  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
-    if (!/^https?:\/\//i.test(trimmed)) return null;
-  } else {
-    candidate = `https://${trimmed}`;
+  const value = input.trim();
+  if (!value) return null;
+  const root = 'https://www.facebook.com';
+  if (/^\d{1,30}$/.test(value)) return `${root}/groups/${value}/`;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value) && !/^https?:\/\//i.test(value)) {
+    return null;
   }
-
-  let parsed: URL;
   try {
-    parsed = new URL(candidate);
+    const url = new URL(/^https?:\/\//i.test(value) ? value : 'https://' + value);
+    if (
+      url.username ||
+      url.password ||
+      url.port ||
+      !ALLOWED_FACEBOOK_HOSTS.has(url.hostname.toLowerCase())
+    ) {
+      return null;
+    }
+    const share = SHARE_KEY_PATTERN.exec(url.pathname);
+    if (share) return `${root}/share/g/${share[1]}/`;
+    const group = /^\/groups\/([^/]+)(?:\/|$)/.exec(url.pathname)?.[1];
+    if (
+      !group ||
+      !GROUP_KEY_PATTERN.test(group) ||
+      !/[a-z0-9]/i.test(group) ||
+      RESERVED_GROUP_SEGMENTS.test(group)
+    ) {
+      return null;
+    }
+    return `${root}/groups/${group}/`;
   } catch {
     return null;
   }
+}
 
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
-  if (!ALLOWED_FACEBOOK_HOSTS.has(parsed.hostname.toLowerCase())) return null;
+export function parseSavedGroups(raw: string | null): FacebookGroup[] {
+  const groups: FacebookGroup[] = [];
+  try {
+    const items: unknown = JSON.parse(raw || '[]');
+    if (!Array.isArray(items)) return [];
+    for (const item of items) {
+      const url = typeof item?.url === 'string' ? facebookGroupUrl(item.url) : null;
+      if (!url || groups.some(group => group.url === url)) continue;
+      const name = typeof item.name === 'string' ? item.name.trim().slice(0, 80) : '';
+      groups.push({ name: name || url.split('/').at(-2)!, url });
+    }
+  } catch {
+    return [];
+  }
+  return groups;
+}
 
-  const match = /^\/groups\/([^/]+)(?:\/|$)/.exec(parsed.pathname);
-  if (!match) return null;
-
-  const key = match[1];
-  if (!GROUP_KEY_PATTERN.test(key)) return null;
-
-  return `https://www.facebook.com/groups/${key}/`;
+// Only published listings can be shared. A branch preview is not a customer URL.
+export function facebookListing(property: Pick<Property, 'published' | 'id' | 'slug'>, draft: string) {
+  if (!property.published || !property.id?.trim()) return null;
+  const url = propertyUrl(property, 'https://chantakornproperty.com');
+  const localUrl = typeof window === 'undefined' ? url : propertyUrl(property, window.location.origin);
+  return {
+    text: draft.replaceAll(localUrl, url),
+    shareUrl: 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url),
+  };
 }
 
 /**
- * Validate and create a new FacebookGroup entry, enforcing non-empty name,
- * valid group URL, uniqueness, and maximum list size.
+ * Normalize a Facebook group URL (or numeric ID / share link) to canonical form.
+ * Delegates to `facebookGroupUrl`.
+ */
+export function normalizeFacebookGroupUrl(input: string): string | null {
+  return facebookGroupUrl(input);
+}
+
+/** Rewrite preview/localhost listing URLs to the public production domain for published listings. */
+export function canonicalizeFacebookDraft(
+  property: Pick<Property, 'published' | 'id' | 'slug'>,
+  draft: string,
+): string {
+  return facebookListing(property, draft)?.text ?? draft;
+}
+
+/**
+ * Validate and create a new TeamFacebookGroup entry, enforcing non-empty name,
+ * valid group URL or numeric ID, uniqueness, and maximum list size.
  */
 export function createFacebookGroup(
   name: string,
   url: string,
-  existing: FacebookGroup[],
-): FacebookGroup {
+  existing: TeamFacebookGroup[],
+): TeamFacebookGroup {
   const cleanName = typeof name === 'string' ? name.trim() : '';
   if (!cleanName) {
     throw new Error('กรุณากรอกชื่อกลุ่ม Facebook');
@@ -94,7 +150,7 @@ export function createFacebookGroup(
 
   const normalizedUrl = normalizeFacebookGroupUrl(url);
   if (!normalizedUrl) {
-    throw new Error('ลิงก์กลุ่มไม่ถูกต้อง ต้องเป็นลิงก์ facebook.com/groups/…');
+    throw new Error('ลิงก์กลุ่มไม่ถูกต้อง ต้องเป็นลิงก์ facebook.com/groups/… หรือเลขกลุ่ม');
   }
 
   if (existing.some(group => group.url === normalizedUrl)) {
@@ -116,9 +172,9 @@ export function createFacebookGroup(
  * Defensively parse stored Facebook groups: drop invalid items,
  * re-normalize URLs, deduplicate by URL (and ID), and cap at MAX_FACEBOOK_GROUPS.
  */
-export function validateFacebookGroups(value: unknown): FacebookGroup[] {
+export function validateFacebookGroups(value: unknown): TeamFacebookGroup[] {
   if (!Array.isArray(value)) return [];
-  const result: FacebookGroup[] = [];
+  const result: TeamFacebookGroup[] = [];
   const seenUrls = new Set<string>();
   const seenIds = new Set<string>();
 

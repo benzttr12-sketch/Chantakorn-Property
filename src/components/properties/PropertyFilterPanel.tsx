@@ -16,12 +16,13 @@ import {
 } from 'lucide-react';
 import { PropertyFilters, PropertyType, PropertyStatus } from '@/lib/types';
 import { DISTRICTS_LIST } from '@/data/locations';
+import { HAT_YAI_AREAS, locationFilters } from '@/lib/property-search';
 
 interface FilterPanelProps {
   filters: PropertyFilters;
   onChange: (filters: PropertyFilters) => void;
   onReset: () => void;
-  resultCount: number;
+  resultCount: number | null;
 }
 
 export default function PropertyFilterPanel({
@@ -68,7 +69,7 @@ export default function PropertyFilterPanel({
   };
 
   const handleDistrictChange = (district: string) => {
-    onChange({ ...filters, district: district === 'all' ? '' : district });
+    onChange({ ...filters, ...locationFilters(district === 'all' ? '' : district) });
   };
 
   const handleBedroomsChange = (val: string) => {
@@ -164,7 +165,8 @@ export default function PropertyFilterPanel({
           ทำเลในสงขลา
         </label>
         <select
-          value={filters.district || 'all'}
+          aria-label="ทำเลในสงขลา"
+          value={filters.subdistrict || filters.district || 'all'}
           onChange={(e) => handleDistrictChange(e.target.value)}
           className="w-full bg-gray-50 border border-gray-200 rounded-lg py-2.5 px-3 text-xs text-gray-800 focus:outline-hidden focus:ring-2 focus:ring-gold-500 transition-all cursor-pointer"
         >
@@ -174,6 +176,9 @@ export default function PropertyFilterPanel({
               {dist}
             </option>
           ))}
+          <optgroup label="ตำบลในอำเภอหาดใหญ่">
+            {HAT_YAI_AREAS.map(area => <option key={area} value={area}>{area}</option>)}
+          </optgroup>
         </select>
       </div>
 
@@ -330,9 +335,11 @@ export default function PropertyFilterPanel({
       </div>
 
       {/* Result Count Indicator */}
-      <div className="pt-3 border-t border-gray-100 text-center text-xs font-semibold text-brand-muted">
-        ผลการค้นหา: <span className="text-navy-950 font-bold text-sm">{resultCount}</span> รายการ
-      </div>
+      {resultCount !== null && (
+        <div className="pt-3 border-t border-gray-100 text-center text-xs font-semibold text-brand-muted">
+          ผลการค้นหา: <span className="text-navy-950 font-bold text-sm">{resultCount}</span> รายการ
+        </div>
+      )}
     </div>
   );
 }

@@ -6,8 +6,10 @@ import { Check, Copy, Download, ExternalLink, Facebook, Loader2, X } from 'lucid
 import { Property } from '@/lib/types';
 import { generateLocalSocialPost, MarketingTone } from '@/lib/automation-engine';
 import { DEFAULT_OFFICIAL_FACEBOOK, formatPrice, formatPropertyCode, getPropertyTypeName } from '@/lib/utils';
+import FacebookGroupShare from '@/components/properties/FacebookGroupShare';
 import StaffPropertyImage from '@/components/admin/StaffPropertyImage';
 import FacebookGroupPostPanel from '@/components/admin/FacebookGroupPostPanel';
+import FacebookAiDraftButton from '@/components/admin/FacebookAiDraftButton';
 import { fetchPropertyPhoto, propertyPhotoFilename, savePhotoDownload } from '@/lib/property-photo-download';
 
 type PhotoDownload = { status: 'loading'; completed: number; total: number }
@@ -155,7 +157,7 @@ export default function FacebookPostModal({ isOpen, property, onClose }: {
               <Facebook className="w-5 h-5" />
               เตรียมโพสต์ทรัพย์ลง Facebook
             </h2>
-            <p className="text-sm mt-1 opacity-90">ตรวจรูปและรายละเอียดก่อนคัดลอกไปวางบนเพจ</p>
+            <p className="text-sm mt-1 opacity-90">ตรวจรูปและรายละเอียดก่อนแชร์ไปยังเพจหรือกลุ่ม</p>
           </div>
           <button type="button" aria-label="ปิดหน้าต่างโพสต์ Facebook" onClick={onClose} className="p-2 rounded-full hover:bg-white/20"><X className="w-5 h-5" /></button>
         </div>
@@ -169,6 +171,13 @@ export default function FacebookPostModal({ isOpen, property, onClose }: {
               {property.published ? '' : ' · ยังไม่เผยแพร่ (ลิงก์ในโพสต์ยังไม่เห็นสาธารณะ)'}
             </p>
           </div>
+
+          {property.published && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-blue-100 bg-blue-50/60 p-3">
+              <p className="text-xs text-slate-700">ใช้ข้อความที่แก้ไขไว้ด้านล่าง และเลือกกลุ่มก่อนโพสต์</p>
+              <FacebookGroupShare key={property.id} property={property} draft={content} />
+            </div>
+          )}
 
           {photos.length > 0 ? <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -227,7 +236,14 @@ export default function FacebookPostModal({ isOpen, property, onClose }: {
             </div>
           </div>
 
-          <label htmlFor="facebook-post-content" className="block text-xs font-bold text-navy-950">ข้อความโพสต์ · แก้ไขได้ก่อนคัดลอก</label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="facebook-post-content" className="block text-xs font-bold text-navy-950">ข้อความโพสต์ · แก้ไขได้ก่อนคัดลอก</label>
+            <FacebookAiDraftButton
+              property={property}
+              tone={tone}
+              onApply={text => setEdited({ source, text })}
+            />
+          </div>
           <p className="text-[11px] text-slate-500">ข้อความกระชับ ไม่มีอิโมจิ แยกราคา ทำเล และจุดเด่นให้อ่านง่าย</p>
           <textarea
             id="facebook-post-content"
@@ -264,7 +280,7 @@ export default function FacebookPostModal({ isOpen, property, onClose }: {
               className="flex-1 py-3 rounded-xl border border-slate-300 text-sm font-bold text-navy-950 hover:bg-slate-50 flex items-center justify-center gap-2"
             >
               {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-              {copied ? 'คัดลอกแล้ว! วางบนเพจได้เลย' : 'คัดลอกข้อความโพสต์'}
+              {copied ? 'คัดลอกแล้ว วางบน Facebook ได้เลย' : 'คัดลอกข้อความโพสต์'}
             </button>
             <a
               href={DEFAULT_OFFICIAL_FACEBOOK}

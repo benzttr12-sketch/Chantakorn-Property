@@ -69,8 +69,10 @@ function component({ property = listing, fetchPhoto = src => new Blob([src], { t
         DEFAULT_OFFICIAL_FACEBOOK: 'https://facebook.com/official-page',
         formatPrice: String, formatPropertyCode: () => 'CK-01', getPropertyTypeName: () => 'บ้าน',
       };
+      if (name === '@/components/properties/FacebookGroupShare') return 'FacebookGroupShare';
       if (name === '@/components/admin/StaffPropertyImage') return 'StaffPropertyImage';
       if (name === '@/components/admin/FacebookGroupPostPanel') return 'FacebookGroupPostPanel';
+      if (name === '@/components/admin/FacebookAiDraftButton') return 'FacebookAiDraftButton';
       if (name === '@/lib/property-photo-download') return {
         fetchPropertyPhoto: async (src, propertyId, signal) => {
           requests.push({ src, propertyId, signal });
@@ -248,4 +250,25 @@ test('Facebook keeps plain-text copying while the preview emphasizes edited head
   await copy.props.onClick();
   assert.deepEqual(modal.copied, [edited]);
   assert.doesNotMatch(modal.copied[0], /\*\*/);
+});
+test('only published listings pass the edited Facebook draft to the group composer', () => {
+  const group = modal => nodes(modal.render()).find(node => node.type === 'FacebookGroupShare');
+  assert.equal(group(component()), undefined);
+  const modal = component({ property: { ...listing, published: true } });
+  const editor = nodes(modal.render()).find(node => node.type === 'textarea');
+  editor.props.onChange({ target: { value: 'โพสต์ที่แก้ไข' } });
+  assert.equal(group(modal).props.draft, 'โพสต์ที่แก้ไข');
+  assert.equal(group(modal).props.property.id, listing.id);
+});
+test('applying a smart draft updates the textarea and forwards the updated text to the group panel', () => {
+  const modal = component({ property: { ...listing, published: true } });
+  const initial = modal.render();
+  const aiButton = nodes(initial).find(node => node.type === 'FacebookAiDraftButton');
+  assert.ok(aiButton, 'Expected FacebookAiDraftButton');
+  aiButton.props.onApply('ข้อความจากระบบช่วยเขียน');
+  const updated = modal.render();
+  const editor = nodes(updated).find(node => node.type === 'textarea');
+  const panel = nodes(updated).find(node => node.type === 'FacebookGroupPostPanel');
+  assert.equal(editor.props.value, 'ข้อความจากระบบช่วยเขียน');
+  assert.equal(panel.props.content, 'ข้อความจากระบบช่วยเขียน');
 });

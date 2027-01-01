@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect } from 'react';
 import { 
@@ -20,7 +20,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { UserProfile } from '@/lib/types';
-import { dataBackend } from '@/lib/backend';
+import { dataBackend, useCloudflarePropertyBackend } from '@/lib/backend';
 import { 
   fetchUsers,
   updateUserProfile, 
@@ -247,6 +247,12 @@ export default function AdminUsersPage() {
           <span>เพิ่มสมาชิก / แต่งตั้งแอดมิน</span>
         </button>
       </div>
+
+      {useCloudflarePropertyBackend && (
+        <p role="note" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
+          การเปลี่ยนบทบาทในหน้านี้จะอัปเดตสิทธิ์ใน Firestore ทันที ส่วนสิทธิ์จัดการแคตตาล็อกฝั่ง Cloudflare D1 ต้องให้ผู้ดูแลระบบอัปเดตฝั่ง D1 เพิ่มเติม
+        </p>
+      )}
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

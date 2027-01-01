@@ -4,10 +4,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, ExternalLink, Loader2, Plus, Trash2, Users } from 'lucide-react';
 import { Property } from '@/lib/types';
 import {
+  canonicalizeFacebookDraft,
   createFacebookGroup,
-  type FacebookGroup,
   type FacebookGroupPostEntry,
   postStatus,
+  type TeamFacebookGroup,
 } from '@/lib/facebook-groups';
 import {
   loadFacebookGroupPosts,
@@ -25,7 +26,7 @@ export default function FacebookGroupPostPanel({
   property: Property;
   content: string;
 }) {
-  const [groups, setGroups] = useState<FacebookGroup[]>([]);
+  const [groups, setGroups] = useState<TeamFacebookGroup[]>([]);
   const [postLog, setPostLog] = useState<FacebookGroupPostEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -69,10 +70,11 @@ export default function FacebookGroupPostPanel({
     group => postStatus(postLog, group.id, property.id, now).kind !== 'never',
   ).length;
 
-  const handleCopyAndOpen = async (group: FacebookGroup) => {
+  const handleCopyAndOpen = async (group: TeamFacebookGroup) => {
     setActionError(null);
+    const copyText = canonicalizeFacebookDraft(property, content);
     try {
-      await navigator.clipboard.writeText(content);
+      await navigator.clipboard.writeText(copyText);
       if (activeRef.current) setCopyState({ groupId: group.id, ok: true });
     } catch {
       if (activeRef.current) setCopyState({ groupId: group.id, ok: false });
@@ -101,7 +103,7 @@ export default function FacebookGroupPostPanel({
     event.preventDefault();
     if (savingGroups) return;
     setActionError(null);
-    let created: FacebookGroup;
+    let created: TeamFacebookGroup;
     try {
       created = createFacebookGroup(newName, newUrl, groups);
     } catch (error) {
@@ -124,7 +126,7 @@ export default function FacebookGroupPostPanel({
     }
   };
 
-  const handleRemoveGroup = async (group: FacebookGroup) => {
+  const handleRemoveGroup = async (group: TeamFacebookGroup) => {
     if (savingGroups) return;
     if (!window.confirm(`ต้องการลบกลุ่ม "${group.name}" ออกจากรายชื่อหรือไม่?`)) return;
     setActionError(null);
@@ -280,7 +282,7 @@ export default function FacebookGroupPostPanel({
                   type="text"
                   value={newUrl}
                   onChange={event => setNewUrl(event.target.value)}
-                  placeholder="https://www.facebook.com/groups/..."
+                  placeholder="https://www.facebook.com/groups/... หรือเลขกลุ่ม"
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-[#1877F2] focus:outline-none"
                 />
               </div>
