@@ -100,6 +100,8 @@ const nextConfig = {
   },
   poweredByHeader: false,
   env: {
+    // Branch preview origins cannot use the production browser allowlist.
+    NEXT_PUBLIC_PREVIEW_CATALOG: !staticExport && process.env.VERCEL_ENV === 'preview' ? 'true' : 'false',
     NEXT_PUBLIC_BASE_PATH: normalizedBasePath,
     NEXT_PUBLIC_STATIC_EXPORT: staticExport ? 'true' : 'false',
     NEXT_PUBLIC_DATA_BACKEND: process.env.NEXT_PUBLIC_DATA_BACKEND || 'firebase',

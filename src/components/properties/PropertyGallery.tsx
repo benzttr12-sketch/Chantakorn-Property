@@ -9,10 +9,10 @@ import { isGalleryTypingTarget, swipeImageDelta, wrapImageIndex } from '@/lib/ga
 import { propertyUrl } from '@/lib/property-link';
 import { toPropertyThumbUrl } from '@/lib/cloudflare-media-url';
 
-interface PropertyGalleryProps { id: string; title: string; images: string[]; videoUrl?: string }
+interface PropertyGalleryProps { id: string; title: string; images: string[]; videoUrl?: string; groupAction?: React.ReactNode }
 type Gesture = { x: number; y: number; pointerId: number; left: number; top: number; pan: boolean };
 
-export default function PropertyGallery({ id, title, images, videoUrl }: PropertyGalleryProps) {
+export default function PropertyGallery({ id, title, images, videoUrl, groupAction }: PropertyGalleryProps) {
   const [selectedPhoto, setSelectedPhoto] = useState('');
   const [failedImages, setFailedImages] = useState<string[]>([]);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -160,6 +160,7 @@ export default function PropertyGallery({ id, title, images, videoUrl }: Propert
       <div className="flex flex-wrap items-center justify-between gap-3 pb-1">
         <span className="text-xs font-semibold text-gray-500">{total ? `ภาพถ่ายสถานที่จริง (${total} รูป)` : 'ภาพประกอบทรัพย์'}</span>
         <div className="flex flex-wrap items-center gap-2">
+          {groupAction}
           <button type="button" onClick={handleShare} className={`flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-gray-50 border border-surface-border text-navy-900 text-xs font-semibold rounded-xl shadow-xs ${controls}`} title="คัดลอกลิงก์เพื่อแชร์">
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Share2 className="w-3.5 h-3.5" />}<span role={copied ? 'status' : undefined}>{copied ? 'คัดลอกลิงก์แล้ว' : 'แชร์'}</span>
           </button>

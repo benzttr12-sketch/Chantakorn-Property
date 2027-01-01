@@ -332,6 +332,11 @@
 
 /* Keep floating controls above the mobile navigation and home indicator. */
 .mobile-bottom-nav { padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 767px) {
+  /* Reserve the same space for the navigation and the property contact row. */
+  .mobile-bottom-nav { height: calc(4.25rem + env(safe-area-inset-bottom, 0px)); }
+  .property-mobile-actions { bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px)); }
+}
 .mobile-line-dock { bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
 
 @media (min-width: 768px) {

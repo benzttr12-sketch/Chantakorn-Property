@@ -29,7 +29,11 @@ async function staffToken(): Promise<string> {
 }
 
 async function request<T>(path: string, options: RequestInit = {}, staff = false): Promise<T> {
-  const url = configuredOrigin() + path;
+  const previewCatalog = !staff && process.env.NEXT_PUBLIC_PREVIEW_CATALOG === 'true' &&
+    path.startsWith('/v1/properties?') && (!options.method || options.method === 'GET');
+  const url = previewCatalog
+    ? (process.env.NEXT_PUBLIC_BASE_PATH || '') + '/api/preview-catalog' + path.slice('/v1/properties'.length)
+    : configuredOrigin() + path;
   const headers = new Headers(options.headers);
   if (staff) headers.set('Authorization', `Bearer ${await staffToken()}`);
   const response = await fetch(url, { ...options, headers, cache: staff ? 'no-store' : 'default' });
