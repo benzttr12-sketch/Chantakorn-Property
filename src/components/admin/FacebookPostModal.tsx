@@ -8,6 +8,8 @@ import { generateLocalSocialPost, MarketingTone } from '@/lib/automation-engine'
 import { DEFAULT_OFFICIAL_FACEBOOK, formatPrice, formatPropertyCode, getPropertyTypeName } from '@/lib/utils';
 import FacebookGroupShare from '@/components/properties/FacebookGroupShare';
 import StaffPropertyImage from '@/components/admin/StaffPropertyImage';
+import FacebookGroupPostPanel from '@/components/admin/FacebookGroupPostPanel';
+import FacebookAiDraftButton from '@/components/admin/FacebookAiDraftButton';
 import { fetchPropertyPhoto, propertyPhotoFilename, savePhotoDownload } from '@/lib/property-photo-download';
 
 type PhotoDownload = { status: 'loading'; completed: number; total: number }
@@ -21,10 +23,11 @@ const TONES: { value: MarketingTone; label: string }[] = [
 ];
 
 /**
- * Prepare a Facebook page post: generates a ready-to-paste post from the
- * property data (same offline engine as the marketing toolbox), lets the
- * staff copy it and opens the official page. Nothing is sent automatically,
- * so the page admin stays in control of every publish.
+ * Prepare a Facebook page or group post: generates a ready-to-paste post from
+ * the property data (same offline engine as the marketing toolbox), lets the
+ * staff copy it, open the official page or saved Facebook groups, and record
+ * which group received the listing. Publishing stays manual so the staff stays
+ * in control and complies with Facebook's platform policies.
  */
 export default function FacebookPostModal({ isOpen, property, onClose }: {
   isOpen: boolean;
@@ -233,7 +236,14 @@ export default function FacebookPostModal({ isOpen, property, onClose }: {
             </div>
           </div>
 
-          <label htmlFor="facebook-post-content" className="block text-xs font-bold text-navy-950">ข้อความโพสต์ · แก้ไขได้ก่อนคัดลอก</label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="facebook-post-content" className="block text-xs font-bold text-navy-950">ข้อความโพสต์ · แก้ไขได้ก่อนคัดลอก</label>
+            <FacebookAiDraftButton
+              property={property}
+              tone={tone}
+              onApply={text => setEdited({ source, text })}
+            />
+          </div>
           <p className="text-[11px] text-slate-500">ข้อความกระชับ ไม่มีอิโมจิ แยกราคา ทำเล และจุดเด่นให้อ่านง่าย</p>
           <textarea
             id="facebook-post-content"
@@ -284,6 +294,8 @@ export default function FacebookPostModal({ isOpen, property, onClose }: {
           </div>
           {copyFailed && <p role="alert" className="text-xs text-red-700">คัดลอกอัตโนมัติไม่ได้ เลือกข้อความไว้ให้แล้ว กรุณากด Ctrl+C หรือคัดลอกจากเมนูของอุปกรณ์</p>}
           <p className="text-[11px] text-gray-500">ดาวน์โหลดรูป เปิด Facebook วางข้อความ แนบรูปที่บันทึกไว้ ตรวจรายละเอียด แล้วกดเผยแพร่บนเพจ</p>
+
+          <FacebookGroupPostPanel property={property} content={content} />
         </div>
       </section>
     </div>,

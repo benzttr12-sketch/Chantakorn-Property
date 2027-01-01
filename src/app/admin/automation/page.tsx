@@ -13,6 +13,8 @@ import {
   Video,
 } from 'lucide-react';
 import StaffPropertyImage from '@/components/admin/StaffPropertyImage';
+import FacebookGroupPostPanel from '@/components/admin/FacebookGroupPostPanel';
+import FacebookAiDraftButton from '@/components/admin/FacebookAiDraftButton';
 import { fetchAdminCatalog } from '@/lib/store/properties-store';
 import { generateLocalSocialPost, MarketingChannel, MarketingTone } from '@/lib/automation-engine';
 import type { Property } from '@/lib/types';
@@ -216,20 +218,29 @@ function PostHelperContent() {
             </div>
 
             <div className="space-y-2 border-t border-slate-100 pt-4">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="generated-post-text" className="flex items-center gap-1.5 text-sm font-bold text-navy-950">
                   <Sparkles className="h-4 w-4 text-gold-600" />
                   3. ข้อความพร้อมโพสต์ (แก้ไขได้)
                 </label>
-                {edited?.key === draftKey && (
-                  <button
-                    type="button"
-                    onClick={() => setEdited(null)}
-                    className="text-xs font-semibold text-slate-500 hover:text-navy-950"
-                  >
-                    คืนค่าข้อความเดิม
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {selectedProperty && channel === 'facebook' && (
+                    <FacebookAiDraftButton
+                      property={selectedProperty}
+                      tone={tone}
+                      onApply={(text) => setEdited({ key: draftKey, text })}
+                    />
+                  )}
+                  {edited?.key === draftKey && (
+                    <button
+                      type="button"
+                      onClick={() => setEdited(null)}
+                      className="text-xs font-semibold text-slate-500 hover:text-navy-950"
+                    >
+                      คืนค่าข้อความเดิม
+                    </button>
+                  )}
+                </div>
               </div>
               <textarea
                 id="generated-post-text"
@@ -270,6 +281,10 @@ function PostHelperContent() {
                 แชร์เข้า LINE
               </a>
             </div>
+
+            {selectedProperty && channel === 'facebook' && (
+              <FacebookGroupPostPanel property={selectedProperty} content={postText} />
+            )}
           </section>
         </div>
       )}
