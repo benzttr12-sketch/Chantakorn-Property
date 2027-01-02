@@ -31,7 +31,6 @@ export default function PropertyCard({
   imagePriority = false,
   video_url,
   slug,
-  facingDirection,
   homePreview = false,
 }: PropertyCardProps & { homePreview?: boolean }) {
   const [photoIndex, setPhotoIndex] = useState(0);
@@ -196,12 +195,6 @@ export default function PropertyCard({
                 <MapPin className="mr-1.5 h-3.5 w-3.5 shrink-0 text-[#93713b]" aria-hidden="true" />
                 <span className="truncate font-medium">{displayLocation}</span>
               </div>
-            )}
-            {facingDirection && (
-              <span className="flex shrink-0 items-center gap-1 rounded-md border border-[#e8dfcf] bg-[#faf7f0] px-2 py-0.5 text-[10px] font-medium text-[#755929]">
-                <span>☯</span>
-                <span>{facingDirection}</span>
-              </span>
             )}
           </div>
 

@@ -54,7 +54,7 @@ import { loadStaffPropertyPhotos } from '@/lib/property-media';
 import { cloudflareCatalogAgents, useCloudflarePropertyBackend } from '@/lib/cloudflare-properties';
 import StaffPropertyImage from '@/components/admin/StaffPropertyImage';
 import { propertyHref } from '@/components/properties/property-link';
-import { PropertyType, PropertyStatus, UserProfile, Agent, AgentRank, FacingDirection } from '@/lib/types';
+import { PropertyType, PropertyStatus, UserProfile, Agent, AgentRank } from '@/lib/types';
 
 import { 
   slugify, 
@@ -80,7 +80,6 @@ import {
   WatermarkOptions
 } from '@/lib/image-compressor';
 import { calculateNearbyLandmarks } from '@/lib/nearby-landmarks';
-import { calculateFengShui, formatFengShuiText, ALL_FACING_DIRECTIONS, FENG_SHUI_DIRECTIONS } from '@/lib/feng-shui';
 import { parseRawPropertyText, generateProfessionalDescription } from '@/lib/property-text-parser';
 import SmartDescriptionGeneratorModal, { PropertySpecsForAI } from '@/components/admin/SmartDescriptionGeneratorModal';
 import VoiceDictationBar from '@/components/ui/VoiceDictationBar';
@@ -184,25 +183,6 @@ function PropertyEditor() {
     setDescription(prev => (prev ? `${prev.trim()}${landmarkText}` : landmarkText.trim()));
   };
 
-  // Facing Direction & Automated Feng Shui Engine
-  const [facingDirection, setFacingDirection] = useState<FacingDirection | 'auto'>('auto');
-
-  const autoFengShui = calculateFengShui(
-    facingDirection === 'auto' ? undefined : facingDirection,
-    {
-      lat: Number(latitude),
-      lng: Number(longitude),
-      propertyId: editId || '',
-      propertyType
-    }
-  );
-
-  const handleAppendFengShuiToDescription = () => {
-    if (!autoFengShui) return;
-    const fengShuiText = `\n\n` + formatFengShuiText(autoFengShui);
-    setDescription(prev => (prev ? `${prev.trim()}${fengShuiText}` : fengShuiText.trim()));
-  };
-
   // Staff (Agent & Admin) List & Specific Contact Channels
   const [eligibleStaff, setEligibleStaff] = useState<AssignableAgent[]>([]);
   const [staffLoading, setStaffLoading] = useState(true);
@@ -248,7 +228,6 @@ function PropertyEditor() {
       landSize,
       usableArea,
       furniture,
-      facingDirection: facingDirection !== 'auto' ? facingDirection : undefined,
       features: selectedFeatures,
       landmarks: autoLandmarks?.map(l => `${l.title} (${l.combinedText})`) || [],
       agentName: chosenAgent?.full_name || 'คุณฉันทากร (เบนซ์)',
@@ -330,7 +309,6 @@ function PropertyEditor() {
     if (parsed.parking !== undefined) { setParking(String(parsed.parking)); filledCount++; }
     if (parsed.landSize !== undefined) { setLandSize(String(parsed.landSize)); filledCount++; }
     if (parsed.usableArea !== undefined) { setUsableArea(String(parsed.usableArea)); filledCount++; }
-    if (parsed.facingDirection) { setFacingDirection(parsed.facingDirection); filledCount++; }
     if (parsed.features && parsed.features.length > 0) {
       setSelectedFeatures(prev => Array.from(new Set([...prev, ...parsed.features!])));
       filledCount++;
@@ -350,7 +328,6 @@ function PropertyEditor() {
       landSize: parsed.landSize !== undefined ? parsed.landSize : landSize,
       usableArea: parsed.usableArea !== undefined ? parsed.usableArea : usableArea,
       furniture,
-      facingDirection: parsed.facingDirection || (facingDirection !== 'auto' ? facingDirection : undefined),
       features: parsed.features && parsed.features.length > 0 ? parsed.features : selectedFeatures,
       rawNotes: raw
     });
@@ -660,11 +637,6 @@ function PropertyEditor() {
       setVideoUrl(property.video_url || '');
       setSelectedFeatures(property.features || []);
       setFeatured(property.featured || false);
-      if (property.facing_direction) {
-        setFacingDirection(property.facing_direction as FacingDirection);
-      } else {
-        setFacingDirection('auto');
-      }
       setSelectedAgentId(property.agent_id || property.agent?.id || '');
       setAgentPhone(property.agent?.phone || '081-604-0097');
       setAgentLine(property.agent?.line_id || '@930xzcyi');
@@ -978,8 +950,6 @@ function PropertyEditor() {
         address: address || `${subdistrict ? `ต.${subdistrict} ` : ''}อ.${district} จ.${province}`,
         latitude: Number(latitude),
         longitude: Number(longitude),
-        facing_direction: (facingDirection === 'auto' ? autoFengShui.direction : facingDirection),
-        feng_shui: autoFengShui,
         bedrooms: Number(bedrooms) || 0,
         bathrooms: Number(bathrooms) || 0,
         parking: Number(parking) || 0,
@@ -1340,7 +1310,7 @@ function PropertyEditor() {
                 rows={3}
                 value={smartText}
                 onChange={(e) => setSmartText(e.target.value)}
-                placeholder="วางข้อความที่นี่ เช่น: ขายบ้านเดี่ยว 2 ชั้น ควนลัง หาดใหญ่ 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ 2 คัน 54 ตรว. 165 ตรม. ราคา 3.89 ล้าน ใกล้สนามบินหาดใหญ่ แอร์ 3 ตัว ทิศใต้..."
+                placeholder="วางข้อความที่นี่ เช่น: ขายบ้านเดี่ยว 2 ชั้น ควนลัง หาดใหญ่ 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ 2 คัน 54 ตรว. 165 ตรม. ราคา 3.89 ล้าน ใกล้สนามบินหาดใหญ่ แอร์ 3 ตัว..."
                 className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs text-navy-950 outline-hidden focus:bg-white focus:ring-2 focus:ring-gold-500 leading-relaxed font-mono"
               />
 
@@ -1975,118 +1945,6 @@ function PropertyEditor() {
               </div>
             </div>
           )}
-
-          {/* Automated Feng Shui & Auspicious Direction Engine */}
-          <div className="mt-4 p-5 rounded-xl bg-linear-to-br/srgb from-navy-950 via-navy-900 to-navy-950 text-white border border-gold-500/30 shadow-md relative overflow-hidden">
-            {/* Background subtle glow */}
-            <div className="absolute -right-8 -bottom-8 w-40 h-40 bg-gold-500/10 rounded-full blur-2xl pointer-events-none" />
-
-            <div className="relative z-10 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
-                <div className="flex items-center space-x-3">
-                  <div className="w-10 h-10 rounded-xl bg-gold-500/20 border border-gold-400/40 flex items-center justify-center text-gold-400 font-bold text-lg shrink-0">
-                    ☯
-                  </div>
-                  <div>
-                    <div className="flex items-center space-x-2">
-                      <span className="text-[10px] font-bold uppercase tracking-widest text-gold-400 bg-gold-950/80 px-2 py-0.5 rounded-full border border-gold-500/30">
-                        ศาสตร์ฮวงจุ้ย & ทิศทรัพย์มงคล
-                      </span>
-                      <span className="text-[11px] text-emerald-400 font-semibold flex items-center">
-                        <Check className="w-3.5 h-3.5 mr-0.5" />
-                        คำนวณอัตโนมัติ
-                      </span>
-                    </div>
-                    <h4 className="text-base sm:text-lg font-extrabold text-white mt-0.5">
-                      ระบบวิเคราะห์ฮวงจุ้ยประจำทรัพย์ (Feng Shui Engine)
-                    </h4>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleAppendFengShuiToDescription}
-                  className="px-3.5 py-2 bg-gold-500 hover:bg-gold-400 text-navy-950 text-xs font-bold rounded-xl shadow-xs flex items-center space-x-1.5 transition-all cursor-pointer self-start sm:self-auto hover:shadow-gold-500/20"
-                >
-                  <Wand2 className="w-3.5 h-3.5" />
-                  <span>แทรกบทวิเคราะห์ฮวงจุ้ยลงในคำอธิบาย 1-Click</span>
-                </button>
-              </div>
-
-              {/* Direction Selector & Live Result */}
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                <div className="md:col-span-5 space-y-2">
-                  <label className="block text-xs font-semibold text-gray-300">
-                    กำหนดทิศหน้าทรัพย์ (Facing Direction)
-                  </label>
-                  <select
-                    value={facingDirection}
-                    onChange={(e) => setFacingDirection(e.target.value as FacingDirection | 'auto')}
-                    className="w-full bg-navy-800/90 border border-gold-500/40 rounded-xl p-3 text-xs font-semibold text-gold-300 outline-hidden focus:ring-2 focus:ring-gold-500"
-                  >
-                    <option value="auto">🌟 คำนวณอัตโนมัติจากพิกัดและทำเล (แนะนำ)</option>
-                    {ALL_FACING_DIRECTIONS.map((dir) => {
-                      const meta = FENG_SHUI_DIRECTIONS[dir];
-                      return (
-                        <option key={dir} value={dir}>
-                          {meta.shortName} — {meta.element} ({meta.degrees}°)
-                        </option>
-                      );
-                    })}
-                  </select>
-                  <p className="text-[11px] text-gray-400">
-                    {facingDirection === 'auto'
-                      ? `ระบบคำนวณทิศที่เหมาะสมที่สุดจากพิกัด: ${autoFengShui.direction} (${autoFengShui.element})`
-                      : `เลือกกำหนดทิศเอง: ${autoFengShui.direction} (${autoFengShui.degrees}°)`}
-                  </p>
-                </div>
-
-                {/* Score & Energy Preview Card */}
-                <div className="md:col-span-7 bg-white/5 border border-white/10 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="flex items-center space-x-2">
-                      <span className="text-xl sm:text-2xl font-black text-gold-400">
-                        {autoFengShui.direction}
-                      </span>
-                      <span className="text-xs px-2 py-0.5 rounded-md bg-gold-500/20 text-gold-300 font-semibold border border-gold-500/30">
-                        {autoFengShui.element}
-                      </span>
-                    </div>
-                    <p className="text-xs text-emerald-400 font-medium mt-1">
-                      {autoFengShui.grade}
-                    </p>
-                    <p className="text-[11px] text-gray-300 mt-0.5 line-clamp-1">
-                      {autoFengShui.meaning}
-                    </p>
-                  </div>
-
-                  <div className="text-right bg-white/10 px-3.5 py-2 rounded-xl border border-white/10 shrink-0">
-                    <span className="text-[10px] text-gray-400 block uppercase">คะแนนมงคล</span>
-                    <span className="text-2xl font-black text-gold-400">{autoFengShui.score}</span>
-                    <span className="text-xs text-gray-300 font-normal">/100</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Energy Highlights Pills */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-xs">
-                <div className="bg-navy-800/60 p-2.5 rounded-lg border border-white/5">
-                  <span className="text-gold-400 font-bold block mb-0.5">🍃 พลังงานลม (ชี่ลม)</span>
-                  <span className="text-gray-300 text-[11px] leading-tight block">{autoFengShui.windEnergy}</span>
-                </div>
-                <div className="bg-navy-800/60 p-2.5 rounded-lg border border-white/5">
-                  <span className="text-gold-400 font-bold block mb-0.5">☀️ พลังสุริยัน & หยินหยาง</span>
-                  <span className="text-gray-300 text-[11px] leading-tight block">{autoFengShui.sunEnergy}</span>
-                </div>
-                <div className="bg-navy-800/60 p-2.5 rounded-lg border border-white/5">
-                  <span className="text-gold-400 font-bold block mb-0.5">🎨 สี & เลขมงคล</span>
-                  <span className="text-gray-300 text-[11px] leading-tight block">
-                    สี: {autoFengShui.luckyColors.slice(0, 2).join(', ')} | เลข: {autoFengShui.auspiciousNumbers}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
             </div>
           </details>
         </div>

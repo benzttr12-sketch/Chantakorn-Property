@@ -45,7 +45,7 @@ test('house posts retain both recorded area units and explicit room, furnishing 
   assert.match(post.fullPost, /ห้องน้ำ: 2 ห้อง/);
   assert.match(post.fullPost, /ที่จอดรถ: 1 คัน/);
   assert.match(post.fullPost, /มีเครื่องปรับอากาศ 2 เครื่อง/);
-  assert.match(post.fullPost, /ทิศหน้าทรัพย์: ทิศเหนือ/);
+  assert.doesNotMatch(post.fullPost, /ทิศหน้าทรัพย์:|ทิศเหนือ/);
   assert.doesNotMatch(post.fullPost, /รายละเอียด:|บันทึกรายละเอียดจากเจ้าของทรัพย์/);
   assert.match(post.fullPost, /ติดถนนคอนกรีต/);
   assert.match(post.fullPost, /มีรั้ว/);
@@ -166,6 +166,13 @@ test('Facebook emoji cleanup does not alter other social channels', () => {
     const post = generateLocalSocialPost({ ...listing, title: '🏡 ทรัพย์ทดสอบ' }, channel);
     assert.ok(post.fullPost.includes('🏡 ทรัพย์ทดสอบ'), channel);
   }
+});
+
+test('social channels omit legacy facing_direction values', () => {
+  const withDirection = { ...listing, property_type: 'house', facing_direction: 'ทิศเหนือ' };
+  assert.doesNotMatch(generateLocalSocialPost(withDirection, 'line').fullPost, /ทิศ/);
+  assert.doesNotMatch(generateLocalSocialPost(withDirection, 'instagram').fullPost, /Direction:|ทิศเหนือ/);
+  assert.doesNotMatch(generateLocalSocialPost(withDirection, 'chinese').fullPost, /朝向方位|ทิศเหนือ/);
 });
 
 test('the shared official phone fallback is consistent across existing marketing channels', () => {

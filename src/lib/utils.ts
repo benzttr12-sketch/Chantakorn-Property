@@ -356,10 +356,6 @@ export function formatPropertySnippet(property: Property, options?: { origin?: s
     specs.push(`🛏️ ฟังก์ชัน: ${bedBath.join(' | ')}`);
   }
 
-  if (property.facing_direction) {
-    specs.push(`🧭 ทิศหน้าทรัพย์: ${property.facing_direction}`);
-  }
-
   if (property.furniture) {
     specs.push(`🛋️ เฟอร์นิเจอร์: ${property.furniture}`);
   }

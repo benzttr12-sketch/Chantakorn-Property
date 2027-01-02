@@ -16,7 +16,6 @@ import {
   Bed, 
   Bath, 
   Maximize, 
-  Compass, 
   Eye, 
   CheckCircle2,
   ExternalLink,
@@ -24,11 +23,10 @@ import {
   Film,
   Video
 } from 'lucide-react';
-import { Property, PropertyType, PropertyStatus, FacingDirection } from '@/lib/types';
+import { Property, PropertyType, PropertyStatus } from '@/lib/types';
 import { createProperty } from '@/lib/store/properties-store';
 import { parseRawPropertyText, generateProfessionalDescription } from '@/lib/property-text-parser';
 import { DISTRICTS_LIST, getSongkhlaSubdistricts, getSongkhlaCoordinates } from '@/data/locations';
-import { calculateFengShui } from '@/lib/feng-shui';
 import { formatPrice, formatThaiBahtReadable, slugify } from '@/lib/utils';
 import { getStoredUser } from '@/lib/auth-helpers';
 import { parseVideoUrl } from '@/lib/image-compressor';
@@ -60,7 +58,6 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
   const [parking, setParking] = useState('');
   const [landSize, setLandSize] = useState('');
   const [usableArea, setUsableArea] = useState('');
-  const [facingDirection, setFacingDirection] = useState<FacingDirection | ''>('');
   const [features, setFeatures] = useState<string[]>([]);
   const [description, setDescription] = useState('');
   const [internalNotes, setInternalNotes] = useState('');
@@ -90,7 +87,6 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
           parking,
           landSize,
           usableArea,
-          facingDirection,
           features,
           agentName: currentUser?.full_name || 'คุณฉันทากร (เบนซ์)',
           agentPhone: currentUser?.phone || '081-604-0097',
@@ -142,7 +138,6 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
     setParking(parsed.parking !== undefined ? String(parsed.parking) : '');
     setLandSize(parsed.landSize !== undefined ? String(parsed.landSize) : '');
     setUsableArea(parsed.usableArea !== undefined ? String(parsed.usableArea) : '');
-    setFacingDirection(parsed.facingDirection || '');
     setFeatures(parsed.features || []);
 
     const parsedDesc = generateProfessionalDescription({
@@ -157,7 +152,6 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
       parking: parsed.parking,
       landSize: parsed.landSize,
       usableArea: parsed.usableArea,
-      facingDirection: parsed.facingDirection,
       features: parsed.features,
       rawNotes: text,
     });
@@ -182,12 +176,6 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
     try {
       const coords = getSongkhlaCoordinates(district, subdistrict);
       const generatedSlug = `${slugify(title) || 'prop'}-${Date.now().toString().slice(-6)}`;
-      
-      const fengShui = facingDirection ? calculateFengShui(facingDirection, {
-        lat: coords.lat,
-        lng: coords.lng,
-        propertyType
-      }) : undefined;
 
       const fullDescription = generateProfessionalDescription({
         title,
@@ -201,7 +189,6 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
         parking: Number(parking),
         landSize: Number(landSize),
         usableArea: Number(usableArea),
-        facingDirection,
         features,
         rawNotes: rawText.trim()
       });
@@ -222,7 +209,6 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
         address: `${subdistrict ? `ต.${subdistrict} ` : ''}อ.${district} จ.สงขลา`,
         latitude: coords.lat,
         longitude: coords.lng,
-        ...(facingDirection ? { facing_direction: facingDirection, feng_shui: fengShui } : {}),
         bedrooms: Number(bedrooms) || 0,
         bathrooms: Number(bathrooms) || 0,
         parking: Number(parking) || 0,
@@ -333,7 +319,7 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
 ขายบ้านเดี่ยว 2 ชั้น ควนลัง หาดใหญ่
 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ 2 คัน
 54 ตรว. 165 ตรม. ราคา 3.89 ล้าน
-ใกล้สนามบินหาดใหญ่ ทิศใต้ แถมแอร์ 3 ตัว..."
+ใกล้สนามบินหาดใหญ่ แถมแอร์ 3 ตัว..."
                   className="w-full bg-gray-50 border border-gray-200 rounded-2xl p-4 text-xs font-mono text-navy-950 focus:bg-white focus:ring-2 focus:ring-gold-500 outline-hidden leading-relaxed"
                 />
               </div>
@@ -346,7 +332,6 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
                 <ul className="list-disc list-inside text-[11px] text-amber-800 space-y-0.5">
                   <li>สกัดราคา, อำเภอ, ตำบล, จำนวนห้อง และขนาดที่ดินออกมาให้อัตโนมัติ</li>
                   <li>คำนวณและดึงพิกัด Google Maps สงขลาให้ตรงทำเลทันที</li>
-                  <li>เตรียมข้อมูลฮวงจุ้ยเมื่อคุณระบุทิศหน้าทรัพย์</li>
                   <li>เตรียมคำบรรยายประกาศ แล้วให้คุณตรวจสอบก่อนบันทึก</li>
                 </ul>
               </div>
@@ -460,7 +445,7 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
               </div>
 
               {/* Specs Grid */}
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 <div>
                   <label className="block text-[10px] text-gray-500 mb-0.5">ห้องนอน</label>
                   <input
@@ -505,24 +490,6 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
                     onChange={(e) => setUsableArea(e.target.value)}
                     className="w-full bg-gray-50 border border-gray-200 rounded-lg p-1.5 text-xs text-center font-bold text-navy-950"
                   />
-                </div>
-                <div>
-                  <label className="block text-[10px] text-gray-500 mb-0.5">ทิศฮวงจุ้ย</label>
-                  <select
-                    value={facingDirection}
-                    onChange={(e) => setFacingDirection(e.target.value as FacingDirection | '')}
-                    className="w-full bg-gray-50 border border-gray-200 rounded-lg p-1.5 text-[11px] font-bold text-navy-950"
-                  >
-                    <option value="">ยังไม่ระบุ</option>
-                    <option value="ทิศใต้">ทิศใต้ (ไฟ)</option>
-                    <option value="ทิศเหนือ">ทิศเหนือ (น้ำ)</option>
-                    <option value="ทิศตะวันออก">ทิศตะวันออก (ไม้)</option>
-                    <option value="ทิศตะวันตก">ทิศตะวันตก (ทอง)</option>
-                    <option value="ทิศตะวันออกเฉียงเหนือ">ทิศอีสาน</option>
-                    <option value="ทิศตะวันออกเฉียงใต้">ทิศอาคเนย์</option>
-                    <option value="ทิศตะวันตกเฉียงเหนือ">ทิศพายัพ</option>
-                    <option value="ทิศตะวันตกเฉียงใต้">ทิศหรดี</option>
-                  </select>
                 </div>
               </div>
 
@@ -744,7 +711,6 @@ export default function QuickPropertyModal({ isOpen, onClose, onSuccess }: Quick
             parking,
             landSize,
             usableArea,
-            facingDirection,
             features,
           }}
           currentDescription={description}

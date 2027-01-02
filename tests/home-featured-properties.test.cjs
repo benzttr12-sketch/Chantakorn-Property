@@ -180,6 +180,7 @@ test('homepage previews unique photos, wraps, skips broken media and shows Thai 
   assert.match(text(render(true, { status: 'rent', price: 12500 })), /฿12,500 \/ เดือน/);
   assert.match(text(render(true, { price: 0 })), /สอบถามราคา/);
   assert.doesNotMatch(text(render(false)), /ขาย · ที่ดิน/);
+  assert.doesNotMatch(text(render(false, { facingDirection: 'ทิศตะวันตกเฉียงเหนือ' })), /ทิศตะวันตกเฉียงเหนือ|☯/);
   // Only the favorite toggle is needed on both the home and standard cards.
   const toggles = home => render(home).filter(node => node.type === 'button' && 'aria-pressed' in node.props);
   for (const home of [true, false]) {

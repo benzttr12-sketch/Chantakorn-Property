@@ -67,7 +67,6 @@ export function buildAiDescriptionPayload(property: Property, tone: MarketingTon
     ['subdistrict', boundedText(property.subdistrict, 200)],
     ['address', boundedText(property.address, 1000)],
     ['furniture', boundedText(property.furniture, 500)],
-    ['facingDirection', boundedText(property.facing_direction, 100)],
     ['agentName', boundedText(publicAgent?.name, 200)],
     ['agentPhone', boundedText(publicAgent?.phone, 100)],
     ['agentLine', boundedText(publicAgent?.line_id, 200)],

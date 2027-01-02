@@ -83,7 +83,6 @@ export function generateLocalSocialPost(
       `• ประเภท: ${typeName}`,
       sizeText ? `• ขนาด: ${sizeText}` : '',
       roomSummary ? `• ฟังก์ชัน: ${roomSummary}` : '',
-      property.facing_direction ? `• ทิศ: ${property.facing_direction}` : '',
       property.furniture ? `• เฟอร์นิเจอร์: ${property.furniture}` : '',
     ].filter(Boolean).join('\n');
     const highlights = property.features && property.features.length > 0
@@ -120,7 +119,6 @@ ${property.title} — ${typeName} สไตล์โมเดิร์นที�
 ▫️ ${property.bedrooms} Bedrooms | ${property.bathrooms} Bathrooms
 ▫️ ${property.parking} Parking Spaces
 ▫️ Land/Area: ${sizeText || 'Spacious layout'}
-${property.facing_direction ? `▫️ Direction: ${property.facing_direction}` : ''}
 ▫️ Offered at: ${priceFormatted}${priceUnit}
 
 ความสุขที่เริ่มต้นได้จากบ้านหลังนี้ สัมผัสบรรยากาศจริงได้แล้ววันนี้ นัดหมายเข้าชมแบบ Exclusive ได้เลยค่ะ
@@ -188,7 +186,6 @@ Explore full gallery: ${url}`;
 • 户型布局: ${property.bedrooms} 房 ${property.bathrooms} 卫
 • 停车位: ${property.parking} 车位
 • 占地/实用面积: ${sizeText || '空间宽敞，采光通风极佳'}
-• 朝向方位: ${property.facing_direction || '吉祥朝向，风水宝地'}
 
 【核心投资亮点】
 1. 地理位置优越，邻近合艾市中心、大型购物中心、国际学校与顶尖医院
@@ -248,7 +245,6 @@ Explore full gallery: ${url}`;
     if (hasPositiveNumber(property.parking)) rooms.push(`ที่จอดรถ: ${property.parking} คัน`);
     if (shortText(property.furniture, 80)) facts.push(`การตกแต่ง: ${shortText(property.furniture, 80)}`);
   }
-  if (shortText(property.facing_direction, 40)) facts.push(`ทิศหน้าทรัพย์: ${shortText(property.facing_direction, 40)}`);
   const features = Array.isArray(property.features)
     ? [...new Set(property.features.map(value => shortText(value, 60)).filter(Boolean))].slice(0, 3) : [];
   const description = shortText(property.description, 120);

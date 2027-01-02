@@ -50,6 +50,7 @@ test('buildAiDescriptionPayload omits hidden agents and bounds text and list fie
   assert.equal(payload.title.length, 500);
   assert.equal(payload.address, undefined);
   assert.equal(payload.furniture, undefined);
+  assert.equal(payload.facingDirection, undefined);
   assert.equal(payload.agentName, undefined);
   assert.equal(payload.agentPhone, undefined);
   assert.equal(payload.agentLine, undefined);

@@ -132,6 +132,9 @@ test('full editor saves missing year, furniture and avatar without fabricated de
     assert.equal(ui.saved[0].year_built, undefined);
     assert.equal(ui.saved[0].furniture, '');
     assert.equal(ui.saved[0].agent.photo_url, '');
+    assert.equal(ui.saved[0].facing_direction, undefined);
+    assert.equal(ui.saved[0].feng_shui, undefined);
+    assert.equal(text(ui.render()).includes('กำหนดทิศหน้าทรัพย์'), false);
   }
 });
 

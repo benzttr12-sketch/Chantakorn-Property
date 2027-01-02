@@ -492,7 +492,6 @@ export default function PropertyDetail({ slug, initialProperty = null }: { slug:
                   video_url={rel.video_url}
                   slug={rel.slug}
                   createdAt={rel.created_at}
-                  facingDirection={rel.facing_direction}
                 />
               ))}
             </div>

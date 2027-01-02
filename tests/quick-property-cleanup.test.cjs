@@ -105,7 +105,7 @@ test('missing quick-entry specs stay blank and never become property claims', as
     for (const label of ['ที่จอดรถ', 'ที่ดิน (ตรว.)', 'ใช้สอย (ตรม.)']) {
       assert.equal(field(review, label).props.value, '');
     }
-    assert.equal(field(review, 'ทิศฮวงจุ้ย', 'select').props.value, '');
+    assert.equal(nodes(review).some(node => text(node).includes('ทิศฮวงจุ้ย')), false);
     const description = nodes(review).find(node => node.type === 'textarea').props.value;
     assert.doesNotMatch(description, /ที่จอดรถ:|ขนาดที่ดิน:|พื้นที่ใช้สอย:|ทิศหน้าทรัพย์:|พร้อมอยู่|ติดถนนใหญ่|ทำเลชุมชน|ทำเลดี เดินทางสะดวก/);
     if (!fixture.bedrooms) assert.doesNotMatch(description, /ห้องนอน:|ห้องน้ำ:/);
@@ -130,7 +130,7 @@ test('reparsing sparse text clears prior parsed and manually edited optional spe
   assert.equal(field(review, 'ที่จอดรถ').props.value, '2');
   assert.equal(field(review, 'ที่ดิน (ตรว.)').props.value, '60');
   assert.equal(field(review, 'ใช้สอย (ตรม.)').props.value, '180');
-  assert.equal(field(review, 'ทิศฮวงจุ้ย', 'select').props.value, 'ทิศเหนือ');
+  assert.equal(nodes(review).some(node => text(node).includes('ทิศฮวงจุ้ย')), false);
   field(review, 'ห้องนอน').props.onChange({ target: { value: '5' } });
   field(review, 'ที่จอดรถ').props.onChange({ target: { value: '3' } });
   button(modal.render(), 'ย้อนกลับไปวางข้อความใหม่').props.onClick();
@@ -138,17 +138,18 @@ test('reparsing sparse text clears prior parsed and manually edited optional spe
   for (const label of ['ห้องนอน', 'ห้องน้ำ', 'ที่จอดรถ', 'ที่ดิน (ตรว.)', 'ใช้สอย (ตรม.)']) {
     assert.equal(field(review, label).props.value, '');
   }
-  assert.equal(field(review, 'ทิศฮวงจุ้ย', 'select').props.value, '');
+  assert.equal(nodes(review).some(node => text(node).includes('ทิศฮวงจุ้ย')), false);
   const description = nodes(review).find(node => node.type === 'textarea').props.value;
   assert.doesNotMatch(description, /ห้องนอน:|ห้องน้ำ:|ที่จอดรถ:|ขนาดที่ดิน:|พื้นที่ใช้สอย:|ทิศหน้าทรัพย์:|ติดถนนใหญ่/);
   await button(review, 'ให้ AI ร่างใหม่').props.onClick();
   assert.equal(modal.requests[0].body.bedrooms, '');
-  assert.equal(modal.requests[0].body.facingDirection, '');
+  assert.equal(modal.requests[0].body.facingDirection, undefined);
   assert.equal(modal.requests[0].body.features.length, 0);
   await button(modal.render(), 'บันทึกฉบับร่าง').props.onClick();
   assert.equal(modal.saved[0].property_type, 'condo');
   assert.equal(modal.saved[0].parking, 0);
   assert.equal(modal.saved[0].features.length, 0);
+  assert.equal(Object.hasOwn(modal.saved[0], 'facing_direction'), false);
   assert.equal(Object.hasOwn(modal.saved[0], 'feng_shui'), false);
   assert.equal(modal.fengShuiCalls.length, 0);
 });
@@ -161,11 +162,10 @@ test('explicit specs and subsequent manual edits are saved and only an entered d
   assert.equal(field(review, 'ที่จอดรถ').props.value, '2');
   assert.equal(field(review, 'ที่ดิน (ตรว.)').props.value, '60');
   assert.equal(field(review, 'ใช้สอย (ตรม.)').props.value, '180');
-  assert.equal(field(review, 'ทิศฮวงจุ้ย', 'select').props.value, 'ทิศเหนือ');
+  assert.equal(nodes(review).some(node => text(node).includes('ทิศฮวงจุ้ย')), false);
   field(review, 'ห้องนอน').props.onChange({ target: { value: '5' } });
   field(review, 'ที่จอดรถ').props.onChange({ target: { value: '3' } });
   field(review, 'ใช้สอย (ตรม.)').props.onChange({ target: { value: '200' } });
-  field(review, 'ทิศฮวงจุ้ย', 'select').props.onChange({ target: { value: 'ทิศใต้' } });
   // Clearing the generated draft exercises regeneration from the reviewed, edited fields.
   nodes(review).find(node => node.type === 'textarea').props.onChange({ target: { value: '' } });
   await button(modal.render(), 'บันทึกฉบับร่าง').props.onClick();
@@ -177,14 +177,13 @@ test('explicit specs and subsequent manual edits are saved and only an entered d
   assert.equal(property.usable_area, 200);
   assert.equal(property.furniture, '');
   assert.equal(property.features[0], 'ติดถนนใหญ่');
-  assert.equal(property.facing_direction, 'ทิศใต้');
-  assert.equal(property.feng_shui.direction, 'ทิศใต้');
-  assert.equal(modal.fengShuiCalls.length, 1);
-  assert.equal(modal.fengShuiCalls[0].direction, 'ทิศใต้');
+  assert.equal(Object.hasOwn(property, 'facing_direction'), false);
+  assert.equal(Object.hasOwn(property, 'feng_shui'), false);
+  assert.equal(modal.fengShuiCalls.length, 0);
   assert.match(property.description, /5 ห้องนอน/);
   assert.match(property.description, /จอดรถ 3 คัน/);
   assert.match(property.description, /พื้นที่ใช้สอย 200 ตร\.ม\./);
-  assert.match(property.description, /ทิศหน้าทรัพย์: ทิศใต้/);
+  assert.doesNotMatch(property.description, /ทิศหน้าทรัพย์:/);
 });
 
 test('real quick-entry text saves a draft without unrelated default photos or video', async () => {

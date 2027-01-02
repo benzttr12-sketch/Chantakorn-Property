@@ -158,16 +158,6 @@ export function parseRawPropertyText(rawText: string): ParsedPropertyData {
     result.usableArea = Math.round(parseFloat(usableMatch[1]));
   }
 
-  // 10. ตรวจสอบทิศหน้าบ้าน (Facing Direction)
-  if (/ทิศใต้|หน้าบ้านทิศใต้|หันใต้/i.test(text)) result.facingDirection = 'ทิศใต้';
-  else if (/ทิศเหนือ|หน้าบ้านทิศเหนือ|หันเหนือ/i.test(text)) result.facingDirection = 'ทิศเหนือ';
-  else if (/ทิศตะวันออกเฉียงเหนือ|อีสาน/i.test(text)) result.facingDirection = 'ทิศตะวันออกเฉียงเหนือ';
-  else if (/ทิศตะวันออกเฉียงใต้|อาคเนย์/i.test(text)) result.facingDirection = 'ทิศตะวันออกเฉียงใต้';
-  else if (/ทิศตะวันออก|หน้าบ้านทิศตะวันออก|หันออก/i.test(text)) result.facingDirection = 'ทิศตะวันออก';
-  else if (/ทิศตะวันตกเฉียงเหนือ|พายัพ/i.test(text)) result.facingDirection = 'ทิศตะวันตกเฉียงเหนือ';
-  else if (/ทิศตะวันตกเฉียงใต้|หรดี/i.test(text)) result.facingDirection = 'ทิศตะวันตกเฉียงใต้';
-  else if (/ทิศตะวันตก|หน้าบ้านทิศตะวันตก|หันตก/i.test(text)) result.facingDirection = 'ทิศตะวันตก';
-
   // 11. ตรวจจับสิ่งอำนวยความสะดวก & จุดเด่น (Features)
   const featureKeywords: Array<{ keyword: RegExp; featureName: string }> = [
     { keyword: /แอร์|เครื่องปรับอากาศ/i, featureName: 'เครื่องปรับอากาศ' },
@@ -260,7 +250,6 @@ export function generateProfessionalDescription(params: {
     Number(params.landSize) > 0 ? `• ที่ดิน ${params.landSize} ตร.ว.` : '',
     Number(params.usableArea) > 0 ? `• พื้นที่ใช้สอย ${params.usableArea} ตร.ม.` : '',
     params.furniture ? `• เฟอร์นิเจอร์: ${params.furniture}` : '',
-    params.facingDirection ? `• ทิศหน้าทรัพย์: ${params.facingDirection}` : '',
   ].filter(Boolean);
 
   const locationText = [params.subdistrict ? `ต.${params.subdistrict}` : '', params.district ? `อ.${params.district}` : '', 'จ.สงขลา']

@@ -88,7 +88,6 @@ export async function POST(req: NextRequest) {
       landSize = 0,
       usableArea = 0,
       furniture = '',
-      facingDirection = '',
       features = [],
       landmarks = [],
       agentName = 'คุณฉันทากร (เบนซ์)',
@@ -149,7 +148,6 @@ export async function POST(req: NextRequest) {
     if (Number(landSize) > 0) specBullets.push(`• ที่ดิน ${formatLandSize(Number(landSize))}`);
     if (Number(usableArea) > 0) specBullets.push(`• พื้นที่ใช้สอย ${usableArea} ตร.ม.`);
     if (furniture.trim()) specBullets.push(`• เฟอร์นิเจอร์: ${furniture.trim()}`);
-    if (facingDirection.trim()) specBullets.push(`• ทิศหน้าทรัพย์: ${facingDirection.trim()}`);
 
     const cleanFeatures = features.map(f => f.trim()).filter(Boolean).slice(0, 6);
     const cleanLandmarks = landmarks.map(l => l.trim()).filter(Boolean).slice(0, 5);
